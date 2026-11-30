@@ -176,11 +176,11 @@ func compileBuilderSQL(templateID string, data *jsonenc.Object) (string, string)
 			return countPerMinuteSeries("toStartOfMinute(TimestampTime)", "otel_logs",
 				strings.Join(whereParts, " AND\n    "), scoredTail)
 		case "otel_traces":
-			whereParts := []string{"TimestampTime >= now() - INTERVAL " + wh + " HOUR"}
+			whereParts := []string{"Timestamp >= now() - INTERVAL " + wh + " HOUR"}
 			if service != "" {
 				whereParts = append(whereParts, "ServiceName = "+sqlLiteral(service))
 			}
-			return countPerMinuteSeries("toStartOfMinute(TimestampTime)", "otel_traces",
+			return countPerMinuteSeries("toStartOfMinute(Timestamp)", "otel_traces",
 				strings.Join(whereParts, " AND\n    "), scoredTail)
 		}
 		// sobs_error_resolutions
@@ -210,7 +210,8 @@ func compileBuilderSQL(templateID string, data *jsonenc.Object) (string, string)
 			"  anomaly_score\nFROM series\nORDER BY time\nLIMIT " + strconv.Itoa(limit), ""
 	case "time_series_percentiles":
 		return "WITH series AS (\n" + seriesSQL + "\n)\nSELECT\n  time,\n  value,\n" +
-			"  baseline_upper AS p95,\n  greatest(baseline_upper, value) AS p99\nFROM series\n" +
+			"  quantile(0.95)(value) OVER (ORDER BY time ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS p95,\n" +
+			"  quantile(0.99)(value) OVER (ORDER BY time ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS p99\nFROM series\n" +
 			"ORDER BY time\nLIMIT " + strconv.Itoa(limit), ""
 	case "heatmap":
 		return "WITH series AS (\n" + seriesSQL + "\n)\nSELECT\n" +
