@@ -98,6 +98,10 @@ func TestCompileBuilderSQLAllTemplatesAndSources(t *testing.T) {
 		if !strings.Contains(sql, "if(Count = 0, 0.0, Sum / toFloat64(Count))") {
 			t.Errorf("histogram value expr missing:\n%s", sql)
 		}
+		const win = "(value) OVER (ORDER BY time ROWS BETWEEN 59 PRECEDING AND CURRENT ROW) AS "
+		if !strings.Contains(sql, "quantile(0.95)"+win+"p95") || !strings.Contains(sql, "quantile(0.99)"+win+"p99") {
+			t.Errorf("p95/p99 must be rolling quantiles:\n%s", sql)
+		}
 	})
 
 	t.Run("otel_logs source default label is log_volume", func(t *testing.T) {
@@ -119,6 +123,10 @@ func TestCompileBuilderSQLAllTemplatesAndSources(t *testing.T) {
 		}
 		if !strings.Contains(sql, "FROM otel_traces") || !strings.Contains(sql, "'trace_volume' AS dimension") {
 			t.Errorf("missing expected trace_volume label:\n%s", sql)
+		}
+		// otel_traces has no TimestampTime column (only Timestamp).
+		if strings.Contains(sql, "TimestampTime") || !strings.Contains(sql, "toStartOfMinute(Timestamp)") {
+			t.Errorf("otel_traces must filter/bucket on Timestamp:\n%s", sql)
 		}
 	})
 
