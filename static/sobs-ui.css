@@ -1,0 +1,196 @@
+/*
+ * SOBS UI kit (spec 11 §2.2). Pages opt in through ui_assets().
+ * Colours live only in the two token blocks, as hex literals: SOBS.ui.svcColor and the charts
+ * read them for canvas. scripts/test-sobs-ui.js checks scope and contrast.
+ */
+:root {
+  --sobs-lvl-error: #c9252d;
+  --sobs-lvl-warn: #9a6700;
+  --sobs-lvl-info: #0969c9;
+  --sobs-lvl-debug: #6e5a9e;
+  --sobs-lvl-unset: #6c757d;
+
+  /* Service palette: no red or amber, those mean status. */
+  --sobs-svc-0: #84893d;
+  --sobs-svc-1: #287ae5;
+  --sobs-svc-2: #943384;
+  --sobs-svc-3: #1a9082;
+  --sobs-svc-4: #8949d0;
+  --sobs-svc-5: #354704;
+  --sobs-svc-6: #013c82;
+  --sobs-svc-7: #671f52;
+  --sobs-svc-8: #086b86;
+  --sobs-svc-9: #c64fcb;
+  --sobs-svc-10: #1e7a2f;
+  --sobs-svc-11: #6511b4;
+}
+
+[data-bs-theme='dark'] {
+  --sobs-lvl-error: #ff6b6b;
+  --sobs-lvl-warn: #e3a008;
+  --sobs-lvl-info: #5aa9ff;
+  --sobs-lvl-debug: #b4a5dc;
+  --sobs-lvl-unset: #919ba5;
+
+  --sobs-svc-0: #a3aa1f;
+  --sobs-svc-1: #4f8fe9;
+  --sobs-svc-2: #f46bdb;
+  --sobs-svc-3: #129e8e;
+  --sobs-svc-4: #ab96cc;
+  --sobs-svc-5: #bddb8a;
+  --sobs-svc-6: #a6cafc;
+  --sobs-svc-7: #c064a2;
+  --sobs-svc-8: #08c0ef;
+  --sobs-svc-9: #faaffb;
+  --sobs-svc-10: #22d04b;
+  --sobs-svc-11: #9a6ae5;
+}
+
+/* Row list. Cells: .sobs-time and .sobs-msg. */
+.sobs-rows > :not(caption) > * > * {
+  padding: 0.2rem 0.5rem;
+  white-space: nowrap;
+}
+
+.sobs-rows .sobs-time {
+  font-family: var(--bs-font-monospace);
+}
+
+/* max-width: 0 with width: 100% lets the message take the spare width and truncate. */
+.sobs-rows .sobs-msg {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* An open <details> (the no-JS row detail) wraps and isn't clipped. */
+.sobs-rows .sobs-msg:has(details[open]) {
+  overflow: visible;
+}
+
+.sobs-rows details[open] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.sobs-rows details[open] pre {
+  white-space: pre-wrap;
+}
+
+/* Level stripe. A real border: Bootstrap paints hover and striped cells with box-shadow. */
+.sobs-row[data-lvl] > :first-child {
+  border-left: 3px solid var(--sobs-stripe, transparent);
+}
+
+.sobs-row[data-lvl='error'] { --sobs-stripe: var(--sobs-lvl-error); }
+.sobs-row[data-lvl='warn'] { --sobs-stripe: var(--sobs-lvl-warn); }
+.sobs-row[data-lvl='info'] { --sobs-stripe: var(--sobs-lvl-info); }
+.sobs-row[data-lvl='debug'] { --sobs-stripe: var(--sobs-lvl-debug); }
+.sobs-row[data-lvl='unset'] { --sobs-stripe: var(--sobs-lvl-unset); }
+
+/* Service label. init() sets --svc from data-svc. */
+.sobs-svc {
+  white-space: nowrap;
+}
+
+.sobs-svc::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 0.35rem;
+  border-radius: 50%;
+  background: var(--svc, var(--bs-secondary-color));
+}
+
+/* Query bar. */
+.sobs-qbar input[type='text'],
+.sobs-qbar input[type='search'] {
+  width: 100%;
+  font-family: var(--bs-font-monospace);
+}
+
+/* Facet rail. Below lg it stacks above the list. */
+.sobs-rail {
+  position: sticky;
+  top: 1rem;
+  flex: 0 0 240px;
+  width: 240px;
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  align-self: flex-start;
+}
+
+@media (max-width: 991.98px) {
+  .sobs-rail {
+    position: static;
+    flex-basis: auto;
+    width: 100%;
+    max-height: none;
+  }
+}
+
+/* Time pill button. */
+.sobs-pill {
+  border: 1px solid var(--bs-border-color);
+  border-radius: 50rem;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  padding: 0.25rem 0.75rem;
+  white-space: nowrap;
+}
+
+.sobs-pill:hover {
+  background: var(--bs-tertiary-bg);
+}
+
+.sobs-pill:focus-visible {
+  outline: 2px solid var(--bs-body-color);
+  outline-offset: 2px;
+}
+
+/* Volume strip chart container. */
+.sobs-strip {
+  width: 100%;
+  height: 90px;
+}
+
+/* opacity, not display or visibility: the hidden controls must stay focusable. */
+.sobs-hover-actions {
+  opacity: 0;
+}
+
+:hover > .sobs-hover-actions,
+:focus-within > .sobs-hover-actions,
+.sobs-hover-actions:focus-within {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .sobs-hover-actions {
+    opacity: 1;
+  }
+}
+
+/* Side panel (SOBS.ui.panel). */
+.sobs-panel {
+  --bs-offcanvas-width: 480px;
+}
+
+@media (max-width: 767.98px) {
+  .sobs-panel {
+    --bs-offcanvas-width: 100%;
+  }
+}
+
+.sobs-panel-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sobs-panel-link {
+  margin-left: auto;
+  padding: 0 0.75rem;
+  white-space: nowrap;
+}

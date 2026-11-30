@@ -236,4 +236,100 @@ load({ readyState: 'complete' });
   assert.strictEqual(focused, 1);
 }
 
+// static/sobs-ui.css (spec 11 §2.2): selector scope, token block, contrast.
+{
+  const css = fs
+    .readFileSync(path.join(__dirname, '..', 'static', 'sobs-ui.css'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+  const tokenSelectors = { ':root': 'light', "[data-bs-theme='dark']": 'dark' };
+  const tokens = {};
+  for (const [, rawSelector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = rawSelector.trim();
+    const theme = tokenSelectors[selector];
+    if (theme) {
+      // Literal hex only: svcColor and the charts hand these to canvas.
+      tokens[theme] = Object.fromEntries(
+        [...body.matchAll(/(--sobs-[\w-]+):\s*([^;]+);/g)].map((m) => [m[1], m[2].trim()])
+      );
+      continue;
+    }
+    assert.doesNotMatch(body, /#[0-9a-f]{3,8}\b|\b(rgb|hsl|oklch|oklab)a?\(/i, `colour outside tokens: ${selector}`);
+    for (const part of selector.split(/,(?![^(]*\))/)) {
+      assert.match(part, /\.sobs-/, `unscoped selector: ${part}`);
+      for (const [, cls] of part.matchAll(/\.([A-Za-z][\w-]*)/g)) {
+        assert.ok(cls.startsWith('sobs-'), `class without sobs- prefix: ${part}`);
+      }
+    }
+  }
+
+  const rgb = (hex) => {
+    assert.match(hex, /^#[0-9a-f]{6}$/, `token is not a hex literal: ${hex}`);
+    return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  };
+  const linear = (c) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
+  const luminance = (c) => 0.2126 * linear(c[0]) + 0.7152 * linear(c[1]) + 0.0722 * linear(c[2]);
+  const contrast = (a, b) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const oklab = (c) => {
+    const [r, g, b] = c.map(linear);
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    return [
+      0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+    ];
+  };
+  // OKLCH hue in degrees; red and amber sit roughly between 0 and 100.
+  const hue = (c) => {
+    const [, a, b] = oklab(c);
+    return ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360;
+  };
+
+  // Bootstrap 5.3 row backgrounds: --bs-body-bg, --bs-tertiary-bg, .table-hover, and
+  // base.html's light .table-dark hover (--bs-secondary-bg).
+  const backgrounds = {
+    light: ['#ffffff', '#f8f9fa', '#ececec', '#e9ecef'],
+    dark: ['#212529', '#2b3035', '#323539'],
+  };
+  const names = [
+    ...['error', 'warn', 'info', 'debug', 'unset'].map((l) => `--sobs-lvl-${l}`),
+    ...Array.from({ length: 12 }, (_, i) => `--sobs-svc-${i}`),
+  ];
+  for (const [theme, bgs] of Object.entries(backgrounds)) {
+    assert.deepStrictEqual(Object.keys(tokens[theme]).sort(), [...names].sort(), `${theme} tokens`);
+    assert.strictEqual(new Set(Object.values(tokens[theme])).size, names.length, `${theme} duplicates`);
+    // The service colours must stay distinguishable from each other.
+    const svcLabs = names.filter((n) => n.startsWith('--sobs-svc-')).map((n) => oklab(rgb(tokens[theme][n])));
+    const closest = Math.min(...svcLabs.flatMap((a, i) =>
+      svcLabs.slice(i + 1).map((b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]))));
+    assert.ok(closest >= 0.11, `${theme} service colours too close: ${closest.toFixed(3)}`);
+    const ratios = names.map((name) => {
+      const colour = rgb(tokens[theme][name]);
+      const worst = Math.min(...bgs.map((bg) => contrast(colour, rgb(bg))));
+      // Stripes, dots and chart series are non-text: 3:1.
+      assert.ok(worst >= 3, `${theme} ${name} is ${worst.toFixed(2)}:1`);
+      if (name.startsWith('--sobs-svc-')) {
+        const h = hue(colour);
+        assert.ok(h >= 100 && h <= 350, `${theme} ${name} looks red or amber (hue ${h.toFixed(0)})`);
+      }
+      return `${name.slice(7)} ${worst.toFixed(2)}`;
+    });
+    // Kit text keeps Bootstrap's colours: --bs-body-color, and --bs-secondary-color (75% alpha).
+    const text = rgb({ light: '#212529', dark: '#dee2e6' }[theme]);
+    for (const [label, alpha] of [['body text', 1], ['secondary text', 0.75]]) {
+      const worst = Math.min(...bgs.map((bg) => {
+        const under = rgb(bg);
+        return contrast(text.map((c, i) => c * alpha + under[i] * (1 - alpha)), under);
+      }));
+      assert.ok(worst >= 4.5, `${theme} ${label} is ${worst.toFixed(2)}:1`);
+      ratios.push(`${label} ${worst.toFixed(2)}`);
+    }
+    if (process.argv.includes('--contrast')) console.log(`${theme} (worst row background): ${ratios.join(', ')}`);
+  }
+}
+
 console.log('sobs-ui.js: ok');
