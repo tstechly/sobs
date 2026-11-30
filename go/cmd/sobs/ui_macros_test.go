@@ -81,6 +81,16 @@ func TestUIMacros(t *testing.T) {
 	if n := strings.Count(pill, `aria-current`); n != 1 {
 		t.Errorf("aria-current count = %d, want 1", n)
 	}
+	real := render(`time_pill('Past 1 hour', links)`, map[string]any{
+		"links": windowLinkItems(windowLinks(httptest.NewRequest("GET", "/x?q=a", nil), "1h")),
+	})
+	check(real, []string{
+		`<a class="dropdown-item active" href="?q=a&amp;range=1h" aria-current="true">Past 1 hour</a>`,
+		`<a class="dropdown-item" href="?q=a&amp;range=7d">Past 7 days</a>`,
+	}, nil)
+	if a, n := strings.Count(real, "<a "), strings.Count(real, "aria-current"); a != 5 || n != 1 {
+		t.Errorf("real links: %d anchors, %d aria-current; want 5 and 1", a, n)
+	}
 	check(render(`time_pill('Past 1 hour', none)`, nil),
 		[]string{"Past 1 hour"}, []string{"<a ", "Custom range"})
 
