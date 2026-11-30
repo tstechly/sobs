@@ -353,4 +353,40 @@ load({ readyState: 'complete' });
   }
 }
 
+// sobs-timezone.js: data-ts-format="short" is opt-in (spec 11 §3.4). Every legacy page loads
+// this script, so elements without the attribute are pinned to their exact old output.
+{
+  const tzSource = fs.readFileSync(path.join(__dirname, '..', 'static', 'sobs-timezone.js'), 'utf8');
+  const render = (zone, utc, attrs = {}) => {
+    const all = { 'data-utc-ts': utc, ...attrs };
+    const el = {
+      textContent: '',
+      getAttribute: (k) => (k in all ? all[k] : null),
+      setAttribute: (k, v) => { all[k] = v; },
+    };
+    const window = {};
+    vm.runInContext(tzSource, vm.createContext({
+      window,
+      document: { querySelectorAll: () => [el] },
+      localStorage: { getItem: () => zone },
+    }));
+    window.sobsTimezone.refreshTimestamps();
+    return [el.textContent, all.title];
+  };
+  const ts = '2026-11-29 04:10:23.960123';
+  const utcTitle = 'UTC: 2026-11-29 04:10:23 | UTC: 2026-11-29 04:10:23';
+  const tokyoTitle = 'UTC: 2026-11-29 04:10:23 | Asia/Tokyo: 2026-11-29 13:10:23';
+  assert.deepStrictEqual(render('UTC', ts), ['2026-11-29 04:10:23', utcTitle]);
+  assert.deepStrictEqual(render('Asia/Tokyo', ts), ['2026-11-29 13:10:23', tokyoTitle]);
+  assert.deepStrictEqual(render('UTC', ts, { 'data-tz-seconds': '0' }), ['2026-11-29 04:10', utcTitle]);
+  assert.deepStrictEqual(render('UTC', ts, { 'data-ts-format': 'long' }), ['2026-11-29 04:10:23', utcTitle]);
+
+  const short = { 'data-ts-format': 'short' };
+  assert.deepStrictEqual(render('UTC', ts, short), ['Nov 29 04:10:23.960', utcTitle]);
+  assert.deepStrictEqual(render('Asia/Tokyo', ts, short), ['Nov 29 13:10:23.960', tokyoTitle]);
+  // The zone moves the month; single-digit days stay padded so the column lines up.
+  assert.strictEqual(render('Asia/Tokyo', '2026-11-30 23:30:00.007', short)[0], 'Dec 01 08:30:00.007');
+  assert.strictEqual(render('America/New_York', '2027-01-01T02:00:05Z', short)[0], 'Dec 31 21:00:05.000');
+}
+
 console.log('sobs-ui.js: ok');

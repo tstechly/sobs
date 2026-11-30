@@ -113,6 +113,15 @@
     return p.year + '-' + p.month + '-' + p.day + ' ' + p.hour + ':' + p.minute + (withSeconds ? ':' + p.second : '');
   }
 
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+  // "Nov 29 04:10:23.960". Zone offsets are whole seconds, so milliseconds need no conversion.
+  function formatShort(dateObj, tz) {
+    var p = partsForZone(dateObj, tz);
+    return MONTHS[p.month - 1] + ' ' + p.day + ' ' + p.hour + ':' + p.minute + ':' + p.second +
+      '.' + String(dateObj.getUTCMilliseconds()).padStart(3, '0');
+  }
+
   function parseUtcTimestamp(value) {
     var raw = String(value || '').trim();
     if (!raw) return null;
@@ -191,7 +200,9 @@
     if (!d) return;
 
     var withSeconds = String(el.getAttribute('data-tz-seconds') || '1') !== '0';
-    el.textContent = formatForDisplay(d, tz, withSeconds);
+    el.textContent = el.getAttribute('data-ts-format') === 'short'
+      ? formatShort(d, tz)
+      : formatForDisplay(d, tz, withSeconds);
     el.setAttribute('title', 'UTC: ' + formatForDisplay(d, 'UTC', true) + ' | ' + tz + ': ' + formatForDisplay(d, tz, true));
   }
 
