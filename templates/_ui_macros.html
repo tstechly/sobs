@@ -1,0 +1,52 @@
+{% macro ui_assets() -%}
+<link rel="stylesheet" href="{{ url_for('static', filename='sobs-ui.css') }}">
+<script src="{{ url_for('static', filename='sobs-ui.js') }}"></script>
+{%- endmacro %}
+
+{% macro time_pill(label, links, custom_from_id='', custom_to_id='') -%}
+<div class="dropdown">
+  <button type="button" class="sobs-pill dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+    <i class="bi bi-clock me-1" aria-hidden="true"></i>{{ label }}
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    {% if links %}
+    {% for link in links %}
+    <li><a class="dropdown-item{% if link.active %} active{% endif %}" href="{{ link.url }}"{% if link.active %} aria-current="true"{% endif %}>{{ link.label }}</a></li>
+    {% endfor %}
+    {% endif %}
+    {% if custom_from_id and custom_to_id %}
+    <li><hr class="dropdown-divider"></li>
+    <li><button type="button" class="dropdown-item" data-sobs-custom-from="{{ custom_from_id }}" data-sobs-custom-to="{{ custom_to_id }}">Custom range</button></li>
+    {% endif %}
+  </ul>
+</div>
+{%- endmacro %}
+
+{% macro query_bar(q='', error='', datalist_id='', hidden='') -%}
+<form method="get" class="sobs-qbar mb-2" role="search">
+  {% if hidden %}
+  {% for field in hidden %}
+  <input type="hidden" name="{{ field.name }}" value="{{ field.value }}">
+  {% endfor %}
+  {% endif %}
+  <div class="input-group input-group-sm">
+    <input type="search" name="q" value="{{ q }}" class="form-control" aria-label="Query"{% if datalist_id %} list="{{ datalist_id }}"{% endif %}{% if error %} aria-invalid="true" aria-describedby="sobs-qbar-error"{% endif %}>
+    <button type="submit" class="btn btn-outline-secondary" aria-label="Search"><i class="bi bi-search" aria-hidden="true"></i></button>
+  </div>
+  {% if error %}<div id="sobs-qbar-error" class="small text-danger-emphasis mt-1" role="alert">{{ error }}</div>{% endif %}
+</form>
+{%- endmacro %}
+
+{% macro empty_state(title, links='') -%}
+<div class="text-center text-secondary py-5">
+  <i class="bi bi-inbox fs-1 d-block mb-2" aria-hidden="true"></i>
+  <p class="mb-3">{{ title }}</p>
+  {% if links %}
+  <div class="d-flex justify-content-center flex-wrap gap-2">
+    {% for link in links %}
+    <a class="btn btn-sm btn-outline-secondary" href="{{ link.url }}">{{ link.label }}</a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{%- endmacro %}

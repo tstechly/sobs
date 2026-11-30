@@ -154,6 +154,21 @@
     });
   }
 
+  // The time pill's "Custom range": unhide the page's From/To inputs and focus From.
+  function wireCustomRange(button) {
+    if (button.sobsWired) return;
+    button.sobsWired = true;
+    button.addEventListener('click', function () {
+      var from = document.getElementById(button.getAttribute('data-sobs-custom-from'));
+      var to = document.getElementById(button.getAttribute('data-sobs-custom-to'));
+      [from, to].forEach(function (input) {
+        var wrapper = input && input.closest('[hidden]');
+        if (wrapper) wrapper.hidden = false;
+      });
+      if (from) from.focus();
+    });
+  }
+
   // Idempotent. Call it again after inserting rows.
   function init() {
     var root = document.getElementById('mainContent');
@@ -163,6 +178,7 @@
       el.style.setProperty('--svc', 'var(' + svcToken(el.getAttribute('data-svc')) + ')');
     });
     root.querySelectorAll('[data-sobs-row]').forEach(wireRow);
+    root.querySelectorAll('[data-sobs-custom-from]').forEach(wireCustomRange);
   }
 
   window.SOBS.ui = {

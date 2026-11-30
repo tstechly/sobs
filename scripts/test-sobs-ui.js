@@ -132,6 +132,27 @@ load({ readyState: 'complete' });
   assert.deepStrictEqual(row.events, []);
 }
 
+// Time pill "Custom range": unhides the wrappers around From/To, focuses From, wired once.
+{
+  const button = stubElement({ 'data-sobs-custom-from': 'f', 'data-sobs-custom-to': 't' });
+  const env = load({ main: mainWith({ '[data-sobs-custom-from]': [button] }) });
+  const wrappers = { f: { hidden: true }, t: { hidden: true } };
+  let focused = 0;
+  const input = (id) => ({
+    closest: (sel) => (sel === '[hidden]' && wrappers[id].hidden ? wrappers[id] : null),
+    focus: () => { focused++; },
+  });
+  const inputs = { f: input('f'), t: input('t') };
+  const getMain = env.document.getElementById;
+  env.document.getElementById = (id) => inputs[id] || getMain(id);
+  env.ui.init();
+  env.ui.init();
+  assert.deepStrictEqual(button.on.calls.map((c) => c.name), ['click']);
+  button.on.calls[0].fn();
+  button.on.calls[0].fn(); // already visible: only refocus
+  assert.deepStrictEqual([wrappers.f.hidden, wrappers.t.hidden, focused], [false, false, 2]);
+}
+
 // zoomToWindow: set from_ts/to_ts, drop range/offset, keep the rest.
 {
   const env = load({ href: 'http://x/p?q=a+b&range=1h&offset=50&from_ts=old' });
