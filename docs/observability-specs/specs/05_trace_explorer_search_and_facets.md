@@ -22,6 +22,11 @@ attribute filter, no trace-level rows, no facets, no group-by.
 
 All PRs are zero-DDL and read only `otel_traces` and `sobs_log_attr_keys`.
 
+**Look and layout** (query bar, facet rail, volume strip, row styling, side panel) are
+[spec 11](11_ui_kit_and_explorer_layout.md). If its PR 1 has merged, call `ui_assets()` and use
+its macros and `sobs-*` classes from the start; §5.3's inline zoom JS is then
+`SOBS.ui.zoomToWindow`.
+
 **Ordering.** PR 1 first, since PRs 2 and 3 depend on it. Spec 06 PR 1 (log profile) can start
 once PR 1 has merged. Spec 06 PR 3 shares this spec's PR 3 builders through `exploreSource`
 (spec 06 §5.1): whichever lands second refactors onto the struct the first created.
