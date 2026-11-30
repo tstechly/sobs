@@ -5,7 +5,8 @@
     "build:rum": "node scripts/build-rum.js",
     "typecheck:rum": "tsc --project tsconfig.rum.json",
     "lint:examples": "eslint examples/nodejs examples/rum",
-    "test:e2e": "playwright test",
+    "test:ui": "node scripts/test-sobs-ui.js",
+    "test:e2e":"playwright test",
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {

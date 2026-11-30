@@ -210,6 +210,9 @@ jobs:
       - name: Type-check rum.d.ts
         run: npm run typecheck:rum
 
+      - name: Check the UI kit script
+        run: npm run test:ui
+
       - name: Build rum assets (dev + prod)
         run: npm run build:rum
 
