@@ -24,6 +24,11 @@ are never stored (T18).
 
 All zero-DDL. Reads `otel_traces` and `otel_logs` only.
 
+**Shared UI kit.** If [spec 11](11_ui_kit_and_explorer_layout.md) PR 1 has merged, colour
+services with `SOBS.ui.svcColor(name)` (same colour on every page) instead of the `services`
+index, and use `SOBS.ui.panel` for the side panel. Otherwise build as written; spec 11 PR 4
+converts it.
+
 **Why a new page instead of editing the waterfall.** The waterfall is on 11 captured pages and
 `buildTraceDetail` runs about 9 queries (errors, logs, anomaly state, raw windows, metric
 context) that the flame view doesn't need. The waterfall is one of several required

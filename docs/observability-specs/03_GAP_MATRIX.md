@@ -102,7 +102,7 @@ box, per-tenant data sovereignty.
 ## 7. Prioritized spec backlog (all 11 specs + prompts written)
 
 **Implementation order is PR-level and lives in [04_IMPLEMENTATION_ROADMAP.md](04_IMPLEMENTATION_ROADMAP.md)**
-(dependency waves, shared files, the three serialized re-captures). This table ranks specs by
+(dependency waves, shared files, the four serialized re-captures). This table ranks specs by
 (user impact × cheapness); it was the writing order, not the merge order. Each line becomes one spec in `specs/` and one prompt in
 `prompts/` (same basename). Write each spec + prompt pair together, P0 first (orders 1–5), 2–3
 pairs per iteration; orders 6–11 are stretch. Every prompt must tell the implementing agent about

@@ -1,4 +1,4 @@
-# 04 — Implementation roadmap (PR order across specs 00–10)
+# 04 — Implementation roadmap (PR order across specs 00–13)
 
 This is the **authoritative implementation order**. It replaces the "implement in this order"
 reading of [03 §7](03_GAP_MATRIX.md), which ranks *specs* by impact; this file orders *PRs*, because
@@ -58,6 +58,19 @@ design; the replay (`TestGoldenCorpus`, chdb) must pass unchanged.
 | 5 | 09 PR 4 | Exclusion filters | **09 PR 3** | — | — |
 | 5 | 09 PR 5 | Log-based metrics | **09 PR 3** | — | — |
 | 6 | batch | Spec 03 §9 nav/link/scope batch (§4) | each item's target PR | — | **R3** |
+| UI | 11 PR 1 | UI kit: `sobs-ui.css`, `sobs-ui.js`, `_ui_macros.html`, `windowLinks`/`windowLabel` | — | — | — |
+| UI | 11 PR 2 | Explorer layout: query bar, facet rail, volume strip, compact rows, time pill | **11 PR 1**, per page **06 PR 2** / **05 PR 2** | 05 PR 3 (no traces strip) | — |
+| UI | 11 PR 3 | Row side panel, "add as column", no trace-id column | **11 PR 2** | 08 PR 2 (raw span only in the panel) | — |
+| UI | 11 PR 4 | Kit on spec 03/04/07/08 pages: pill, synced charts, one colour per service | **11 PR 1** + each target page | — | — |
+| UI | 12 PR 1 | `base.html` theme + grouped nav + header macro + chart theme; `/logs`, `/traces` rows, time label, empty state | **11 PR 1** | — | **R4** |
+| UI | 12 PR 2 | Command palette + `/api/ui/palette` | **12 PR 1** | 03 PR 1 (service links go to `/traces?service=`) | — |
+| UI | 13 PR 1 | Dashboard widget actions on hover, per-widget width | **12 PR 1** (kit CSS loaded by `base.html`) | — | rides R4 or a later re-capture |
+| UI | 13 PR 2 | Dashboard `env`/`service` variables bar | **10 PR 1** | — | rides R3, R4 or a later re-capture |
+
+**UI rows have no wave.** They come from [05_UI_LOOK_AND_FEEL.md](05_UI_LOOK_AND_FEEL.md) and
+are a separate track: 11 PR 1 can start in wave 1, 11 PR 2–4 follow the feature PRs they style,
+and none of them blocks a feature PR. Feature PRs that land after 11 PR 1 should call
+`ui_assets()` and use the kit classes from the start, so 11 PR 4 has less to convert.
 
 **Roadmap choice for 01 B.** Spec 01 allows shipping `apm` before T18 with a warning. Don't:
 02 A is effort S, has no dependencies and lands in wave 1. Waiting for it lets 01 B ship all
@@ -87,14 +100,19 @@ Exact names are binding: a reuser greps for them, so a rename breaks the reuse.
 | `go/cmd/sobs/explore_source.go` | `exploreSource`, step A/B/top-list builders | 05 PR 3 or 06 PR 3 | the other refactors onto it, keeping the first one's tests green |
 | `go/cmd/sobs/metrics_query.go` | `counterRateSQL(rateQuery)` | 02 B only | 04 PR 3, 01 B's `rate` (after 02 B), and spec 09 PR 5 delta rows read through it |
 | `go/cmd/sobs/log_fingerprint_sql.go` | `logFingerprintSQL` (pinned contract, spec 06 §2.5) | 06 PR 4 only | `pattern:` terms in 01 `query` |
-| `templates/_svctag_scope.html` | env/version selector partial (prompt 10, PR 2 step 1) | 10 PR 2, or 10 PR 4 / R3's 10 PR 5 if either lands first | the others |
+| `templates/_svctag_scope.html` | env/version selector partial (prompt 10, PR 2 step 1) | 10 PR 2, or 10 PR 4 / R3's 10 PR 5 / 13 PR 2 if one lands first | the others |
+| `go/cmd/sobs/page_window.go` (additions) | `windowLinks`, `windowLabel` (spec 11 §2.5) | 11 PR 1 only | 11 PR 2/4, any later page with a time pill |
+| `static/sobs-ui.js`, `static/sobs-ui.css`, `templates/_ui_macros.html` | `window.SOBS.ui` (`svcIndex`, `svcColor`, `chart`, `zoomToWindow`, `panel`, `init`), `sobs-*` classes, `ui_assets`/`time_pill`/`query_bar`/`empty_state` (spec 11 §2) | 11 PR 1 only | 11 PR 2–4, 12, 13 PR 1, every feature page that lands after it |
+| `static/sobs-span-detail.js` | one function: span-detail payload → DOM node (spec 08 §10) | 08 PR 2/PR 4 or 11 PR 3 | the other |
 
 **Merge-conflict hotspots** (expect rebases, not design changes): `otlp_ingest.go` (02 A, 02 B,
 09 PR 1, 09 PR 3), `kvquery.go` (05 PR 1, 06 PR 1, 06 PR 4, and 09 PR 2 if `parseKV` goes there), `server.go` route block and
 `urlmap_native.go` (every new page), `templates/service.html` (03 PR 1, 07 PR 2, 10 PR 2/3),
-`notif_check.go` (01 A/B/C).
+`notif_check.go` (01 A/B/C), `templates/logs_explore.html` / `traces_explore.html` (05/06 feature
+PRs vs 11 PR 2/3: land the feature PR first, the layout PR rebases), `templates/logs.html` /
+`traces.html` (R3 vs R4).
 
-## 4. Re-captures: exactly three, serialized
+## 4. Re-captures: exactly four, serialized
 
 Each re-capture rewrites `go/testdata/golden.tar.gz`, so two open re-capture PRs always conflict.
 Rule: **at most one re-capture PR open at a time**; the next one rebases and re-runs the capture
@@ -106,6 +124,11 @@ corpus impact" and state doc §0.
 | R1 | spec 00 | `get__traces_help`, the X3 compile case, the `time_series_percentiles` compile/preview cases (spec 00 table) |
 | R2 | spec 01 B (+ C if ready) | `get__settings_notifications`, `get__settings_help_notifications`, type-validation POST cases (spec 01 B.5); `/api/notifications/check` must not change |
 | R3 | spec 03 §9 batch | every `get__traces*`, `get__` (summary), `get__api_ai_helper_actions_manifest`, linked `get__metrics*`, every `get__logs*` + `get__logs_help`, `get__settings`, every `get__errors*`; plus `get__settings_notifications` if 01 `query`/01 C join; plus `get__logs__logsview_sql_hastag` if L15 joins. The 4 `get__api_traces_span*` cases must **not** change |
+| R4 | spec 12 PR 1 (+ spec 13 if ready) | **every captured HTML page** (`base.html` changes), and nothing else: no `/api/…` JSON, `/v1/…`, `/static/…` or `/mcp` case; `get__api_ai_helper_actions_manifest` must **not** change. Spec 12 §5 gives the stripped-body check that makes a 100 %-of-pages diff reviewable. With spec 13: its `/dashboards/…` cases |
+
+**R3 and R4 are independent.** Either can go first; the second rebases and re-captures. R4 is
+the only PR in this roadmap that edits `base.html`. Keep it that way: a `base.html` edit in any
+other PR turns that PR into a full re-capture.
 
 R3 contents (spec 03 §9 lists each item's details): 03 PR 2 links, 04 links, 05 PR 4, 06 PR 5,
 07 PR 3, 08 PR 4, 09 PR 6, 10 PR 5, 01 `query` input, 01 C badges if not in R2, L15 optional.
@@ -121,6 +144,8 @@ later batch. Prompt: the "PR 2" block in
 | Wave 2 | Metric/log/APM monitors (A2, L11, T15); counter rates and histogram percentiles (M3, M4); trace explorer with `key:value` + facets (T5, T6 lists); span info (T11); deployment tracking (T13) |
 | Wave 3–5 | Explorer group-by views (T6), log explorer + analytics + patterns + context link (L1–L5, L12), version compare, env scoping on new pages (T14), log pipelines, exclusion filters, log-based metrics (L8–L10), alert state (A3) |
 | Wave 6 (R3) | All of the above linked from the existing captured pages; env scope on `/traces`, `/logs`, `/errors`; log monitors take a `key:value` query |
+| UI track (spec 11) | Explorers with an always-visible query bar, facet rail, volume strip, one-line rows, a row side panel and add-as-column; one time pill and one colour per service on the new pages (05 UI rows #1–#5, #9–#11) |
+| UI track (R4, specs 12–13) | New accent and density everywhere, grouped nav, quiet OK status and level stripes on `/logs` and `/traces`, uniform charts, Cmd/Ctrl+K palette; dashboard widget widths and variables (UI rows #6–#8, #12–#19, #21) |
 
 ## 6. Gap rows with no spec (deliberate)
 
@@ -134,3 +159,4 @@ later batch. Prompt: the "PR 2" block in
 | M8 exemplars | P2 | `schema.sql` has no exemplar columns and `otlp_ingest.go` never reads OTLP exemplars, so it needs DDL (X5) plus an ingest change |
 | A4 change monitor, A5 multi-alert, A7 mute/downtime | P2 | Small follow-ups on spec 01's evaluator once B lands |
 | T16, T17, L13, M9, M10 | — | Won't do: SaaS cost controls or out-of-scope products (03 matrix) |
+| UI: global server-side time window, live tail on the explorers, facet checkboxes (`kvRemove`), saved views, dashboard drag/resize grid | P2 | Deferred with reasons in spec 11 §7, spec 12 §3.3 and spec 13 §2 |

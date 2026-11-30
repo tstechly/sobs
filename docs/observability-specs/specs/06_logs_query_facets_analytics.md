@@ -26,6 +26,10 @@ spec 05 §2–§8 first; this spec only states what differs for logs.
 
 All PRs are zero-DDL and read only `otel_logs` and `sobs_log_attr_keys`.
 
+**Look and layout** (query bar, facet rail, strip height, row styling, side panel) are
+[spec 11](11_ui_kit_and_explorer_layout.md). If its PR 1 has merged, call `ui_assets()` and use
+its macros and `sobs-*` classes from the start.
+
 **Ordering and dependencies.**
 - PR 1 needs **spec 05 PR 1** (`kvquery.go`) merged. PR 1 is also what spec 01's `log`
   condition type needs for its `query` field (spec 01 §B), so land it early even if PRs 2–4 wait.
