@@ -14,17 +14,24 @@ import (
 	"github.com/sobs/sobs/internal/store"
 )
 
-func TestTraceExploreKVSemantics(t *testing.T) {
+// openTraceExploreStore returns a temp store with the app schema.
+func openTraceExploreStore(t *testing.T) store.DB {
+	t.Helper()
 	db, err := store.Open(t.TempDir())
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	defer db.Close()
+	t.Cleanup(func() { db.Close() })
 	for _, stmt := range splitSQLStatements(schemaSQL) {
 		if _, err := db.Execute(stmt); err != nil {
 			t.Fatalf("schema: %v\n%.120s", err, stmt)
 		}
 	}
+	return db
+}
+
+func TestTraceExploreKVSemantics(t *testing.T) {
+	db := openTraceExploreStore(t)
 
 	type attrs = map[string]string
 	const (

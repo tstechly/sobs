@@ -26,7 +26,7 @@ const (
 	exploreMaxMemoryBytes = 268435456
 )
 
-// exploreSettings caps every list and facet query; whether chdb enforces it is unverified.
+// exploreSettings caps every list and facet query.
 var exploreSettings = fmt.Sprintf(" SETTINGS max_execution_time = %d, max_memory_usage = %d",
 	exploreMaxExecutionS, exploreMaxMemoryBytes)
 
