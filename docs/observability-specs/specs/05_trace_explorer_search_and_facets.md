@@ -148,6 +148,9 @@ emitter, so spec 09's Go evaluator `matchKV` (ingest-time filters) shares one pa
 If this PR has already merged, spec 09 PR 2 does the split, and every `compileKV` test must
 pass unchanged.
 
+**As built:** PR 1 already did the split. `parseKV` and the AST are in `kvquery_parse.go`; the
+SQL emitter is in `kvquery.go`. `matchKV` is still spec 09 PR 2's.
+
 ```go
 // go/cmd/sobs/kvquery.go
 
@@ -441,7 +444,8 @@ query.
 
 | File | Content |
 |---|---|
-| `go/cmd/sobs/kvquery.go` (PR 1) | lexer, parser (recursive descent over §2.1), compiler, `traceKVProfile`, semconv alias map, `kvGroupExpr`, `kvTerm`, `kvAppend`, duration-unit parser |
+| `go/cmd/sobs/kvquery_parse.go` (PR 1) | lexer, parser (recursive descent over §2.1), AST, `parseKV` |
+| `go/cmd/sobs/kvquery.go` (PR 1) | compiler, `traceKVProfile`, semconv alias map, `kvGroupExpr`, `kvTerm`, `kvAppend`, duration-unit parser |
 | `go/cmd/sobs/handlers_trace_explore.go` (PR 2/3) | `handleViewTraceExplore`, one builder func per query in §4/§5 returning `(sql, args)`, param parsing and allowlists, facet label map, row → view-model mapping (ms, `—` for NaN/null) |
 | `go/cmd/sobs/apm_sql.go` | `entrySpanPredicate`, only if spec 01/03 hasn't created it |
 | `go/cmd/sobs/page_window.go` | only if spec 03/04 hasn't created it |
