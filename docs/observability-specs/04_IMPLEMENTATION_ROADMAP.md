@@ -35,7 +35,7 @@ recorded. Update the row in the PR that implements it.
 | 1 | 03 PR 1 | `/traces/services` catalog, service page, endpoint page | — | 02 A (root spans only) | — | — |
 | 1 | 04 PR 1 | `/metrics/catalog` | — | — | — | — |
 | 1 | 04 PR 2 | `/metrics/explorer` gauges, export | — | 02 B (pods with equal data-point attrs merge) | — | — |
-| 1 | 05 PR 1 | `kvquery.go` compiler + `traceKVProfile` | — | — | — | On `feat/trace-explorer-kv-query`, not merged |
+| 1 | 05 PR 1 | `kvquery.go` compiler + `traceKVProfile` | — | — | — | Merged (#4) |
 | 1 | 07 PR 1 | `/traces/map` | — | 02 A (no `http:` inferred nodes) | — | — |
 | 1 | 08 PR 1 | `/traces/view` flame graph, span list, Map tab | — | 02 A (`http:` nodes) | — | — |
 | 1 | 09 PR 1 | L14 timestamp + L17 `severityNumber` fallbacks | — | — | — | — |
