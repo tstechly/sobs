@@ -239,6 +239,9 @@ the compiler into `parseKV(q string) (*kvExpr, error)` plus a SQL emitter, with
 `compileKV = emit(parseKV(q))`. If PR 1 has already merged, this PR does the refactor; the
 existing `compileKV` tests must pass unchanged. The grammar exists once.
 
+**As built:** spec 05 PR 1 already did the split (`parseKV` is in `kvquery_parse.go`), so this PR
+has no refactor to do.
+
 ```go
 // kvField gains a Go accessor over the stored-form ingest row (§2). Nil means "not available at
 // ingest"; parseKVForIngest rejects queries that use such a field.
