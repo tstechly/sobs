@@ -65,12 +65,13 @@ func exploreKeys(raw string) []string {
 func parseExploreParams(r *http.Request) exploreParams {
 	v := r.URL.Query()
 	return exploreParams{
-		q:      strings.TrimSpace(v.Get("q")),
-		scope:  exploreEnum(v.Get("scope"), "all", "all", "entry"),
-		list:   exploreEnum(v.Get("list"), "spans", "spans", "traces"),
-		sort:   exploreEnum(v.Get("sort"), "ts", "ts", "duration"),
-		cols:   exploreKeys(v.Get("cols")),
-		facets: exploreKeys(v.Get("facets")),
+		q:     strings.TrimSpace(v.Get("q")),
+		scope: exploreEnum(v.Get("scope"), "all", "all", "entry"),
+		list:  exploreEnum(v.Get("list"), "spans", "spans", "traces"),
+		sort:  exploreEnum(v.Get("sort"), "ts", "ts", "duration"),
+		cols:  exploreKeys(v.Get("cols")),
+		// The add-a-facet form sends the current list and the new key as two facets= params.
+		facets: exploreKeys(strings.Join(v["facets"], ",")),
 		limit:  min(parseLimit(r, 50), exploreMaxLimit),
 		offset: parseOffset(r),
 	}
@@ -297,6 +298,15 @@ func exploreFacetValue(key, stored string) (string, bool) {
 	return stored, false
 }
 
+// exploreURL is the current URL with one param set and paging reset. Query-only, so it
+// resolves under any base path.
+func exploreURL(base url.Values, name, value string) string {
+	v := maps.Clone(base)
+	v.Del("offset")
+	v.Set(name, value)
+	return "?" + v.Encode()
+}
+
 // exploreFacetView builds one block per facet key. Each value links to the current URL (base)
 // with the term appended to q; a URL is "" when the value can only show its count.
 func exploreFacetView(keys []string, rows []map[string]any, q string, base url.Values) []any {
@@ -312,10 +322,7 @@ func exploreFacetView(keys []string, rows []map[string]any, q string, base url.V
 			if !linkable || !ok {
 				return ""
 			}
-			v := maps.Clone(base)
-			v.Set("q", next)
-			v.Del("offset")
-			return "?" + v.Encode()
+			return exploreURL(base, "q", next)
 		}
 		values[i] = append(values[i], map[string]any{
 			"value": label, "count": cInt(m, "n"), "include_url": link(false), "exclude_url": link(true),
@@ -327,4 +334,163 @@ func exploreFacetView(keys []string, rows []map[string]any, q string, base url.V
 		out[i] = map[string]any{"key": key, "rows": append([]any{}, values[i]...)}
 	}
 	return out
+}
+
+// --- Handler ------------------------------------------------------------------------
+
+// exploreHidden carries the other URL params through a GET form.
+func exploreHidden(base url.Values, drop ...string) []any {
+	out := []any{}
+	for _, name := range slices.Sorted(maps.Keys(base)) {
+		if slices.Contains(drop, name) {
+			continue
+		}
+		for _, value := range base[name] {
+			out = append(out, map[string]any{"name": name, "value": value})
+		}
+	}
+	return out
+}
+
+// exploreToggle is a link group that sets one param; current is the allowlisted value.
+func exploreToggle(base url.Values, name, current string, valueLabels ...string) []any {
+	var out []any
+	for i := 0; i+1 < len(valueLabels); i += 2 {
+		out = append(out, map[string]any{
+			"label": valueLabels[i+1], "url": exploreURL(base, name, valueLabels[i]),
+			"active": valueLabels[i] == current,
+		})
+	}
+	return out
+}
+
+func exploreLink(label, target string) map[string]any {
+	return map[string]any{"label": label, "url": target}
+}
+
+// exploreEmptyLinks offers at most two ways out of an empty result.
+func exploreEmptyLinks(base url.Values, q string, window time.Duration) []any {
+	out := []any{}
+	if window < 24*time.Hour {
+		wider := maps.Clone(base)
+		wider.Del("from_ts")
+		wider.Del("to_ts")
+		out = append(out, exploreLink("Search the past 24 hours", exploreURL(wider, "range", "24h")))
+	}
+	if q != "" {
+		out = append(out, exploreLink("Clear the query", exploreURL(base, "q", "")))
+	}
+	return out
+}
+
+// exploreQuery runs one builder's (sql, args).
+func (s *server) exploreQuery(sql string, args []any) ([]map[string]any, error) {
+	res, err := s.db.Execute(sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	return rowMaps(res), nil
+}
+
+// exploreList returns the view rows of the span or trace list and whether a next page exists.
+func (s *server) exploreList(p exploreParams, f exploreFilter, from, to time.Time) ([]any, bool, error) {
+	build := exploreSpanListSQL
+	if p.list == "traces" {
+		build = exploreTraceMatchSQL
+	}
+	found, err := s.exploreQuery(build(p, f, from, to))
+	if err != nil {
+		return nil, false, err
+	}
+	found, more := explorePage(found, p.limit)
+	if p.list != "traces" {
+		return exploreSpanRows(found, p.cols), more, nil
+	}
+	if len(found) == 0 {
+		return []any{}, more, nil
+	}
+	ids := make([]string, len(found))
+	for i, m := range found {
+		ids[i] = cStr(m, "tid")
+	}
+	stats, err := s.exploreQuery(exploreTraceStatsSQL(ids, from, to))
+	if err != nil {
+		return nil, false, err
+	}
+	return exploreTraceRows(found, stats), more, nil
+}
+
+// exploreRun fills ctx with the list, the pager and the facets. A failed list skips the facet
+// scan, which would likely fail the same way after another long wait.
+func (s *server) exploreRun(ctx map[string]any, p exploreParams, f exploreFilter, from, to time.Time, base url.Values) error {
+	rows, more, err := s.exploreList(p, f, from, to)
+	if err != nil {
+		return err
+	}
+	ctx["rows"], ctx["ran"] = rows, true
+	if more {
+		ctx["next_url"] = exploreURL(base, "offset", strconv.Itoa(p.offset+p.limit))
+	}
+	if p.offset > 0 {
+		ctx["prev_url"] = exploreURL(base, "offset", strconv.Itoa(max(0, p.offset-p.limit)))
+	}
+	keys := exploreFacetKeys(p.facets)
+	counts, err := s.exploreQuery(exploreFacetSQL(keys, f, from, to))
+	if err != nil {
+		return err
+	}
+	ctx["facets"] = exploreFacetView(keys, counts, p.q, base)
+	return nil
+}
+
+// handleViewTraceExplore serves GET /traces/explore (spec 05 §3). Errors render on the page.
+func (s *server) handleViewTraceExplore(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "Method Not Allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	p := parseExploreParams(r)
+	base := r.URL.Query()
+	rangeKey := base.Get("range")
+	fromTS, toTS := strings.TrimSpace(base.Get("from_ts")), strings.TrimSpace(base.Get("to_ts"))
+	from, to, _, errMsg := pageWindow(time.Now(), fromTS, toTS, rangeKey)
+	windowText := "Time range"
+	if errMsg == "" {
+		windowText = windowLabel(rangeKey, from, to, fromTS != "" || toTS != "")
+	}
+	// "ran" is true only once a list query succeeded, so no empty state shows next to an error.
+	ctx := map[string]any{
+		"q": p.q, "list_mode": p.list, "sort": p.sort, "cols": strsToAny(p.cols),
+		"rows": []any{}, "ran": false, "facets": []any{}, "prev_url": "", "next_url": "",
+		"from_ts": fromTS, "to_ts": toTS,
+		"window_label": windowText, "window_links": windowLinkItems(windowLinks(r, rangeKey)),
+		"scope_links": exploreToggle(base, "scope", p.scope, "all", "All spans", "entry", "Entry spans"),
+		"list_links":  exploreToggle(base, "list", p.list, "spans", "Span list", "traces", "Trace list"),
+		"ts_sort_url": exploreURL(base, "sort", "ts"), "duration_sort_url": exploreURL(base, "sort", "duration"),
+		"query_hidden": exploreHidden(base, "q", "offset"),
+		"facet_hidden": exploreHidden(base, "offset"),
+		"time_hidden":  exploreHidden(base, "from_ts", "to_ts", "range", "offset"),
+		"empty_links":  exploreEmptyLinks(base, p.q, to.Sub(from)),
+	}
+
+	var catalog []map[string]any
+	if errMsg == "" {
+		filter, err := compileExploreFilter(p.scope, p.q)
+		if err != nil {
+			errMsg = err.Error() // a compile error runs no query
+		} else {
+			if err := s.exploreRun(ctx, p, filter, from, to, base); err != nil {
+				errMsg = exploreQueryError(err)
+			}
+			// Best effort: without the catalog only the attribute key suggestions are missing.
+			catalog, _ = s.exploreQuery(exploreKeyCatalogSQL())
+		}
+	}
+	ctx["error_msg"] = errMsg
+	ctx["key_options"] = exploreKeyOptions(catalog)
+
+	// "view_traces" highlights the Traces nav item without editing base.html, which is part of
+	// the captured corpus (spec 03 §2). The /traces/ path covers the client-side prefix match.
+	s.renderPageReq(w, r, "traces_explore.html", "view_traces", ctx)
 }

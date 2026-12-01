@@ -280,6 +280,7 @@ func (s *server) routes() {
 	s.route("/web-traffic", s.handleViewWebTraffic)
 	s.route("/errors", s.handleViewErrors)
 	s.route("/traces", s.handleViewTraces)
+	s.route("/traces/explore", s.handleViewTraceExplore)
 	s.route("/metrics", s.handleViewMetrics)
 	s.route("/logs", s.handleViewLogs)
 	s.route("/metrics/anomaly", s.handleViewMetricsAnomaly)
