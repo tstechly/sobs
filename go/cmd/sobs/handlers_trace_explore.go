@@ -375,7 +375,7 @@ func exploreEmptyLinks(base url.Values, q string, window time.Duration) []any {
 		wider := maps.Clone(base)
 		wider.Del("from_ts")
 		wider.Del("to_ts")
-		out = append(out, exploreLink("Search the past 24 hours", exploreURL(wider, "range", "24h")))
+		out = append(out, exploreLink("Search the last 24 hours", exploreURL(wider, "range", "24h")))
 	}
 	if q != "" {
 		out = append(out, exploreLink("Clear the query", exploreURL(base, "q", "")))

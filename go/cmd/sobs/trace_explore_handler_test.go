@@ -92,7 +92,17 @@ func TestTraceExploreHandlerSpans(t *testing.T) {
 		"offset=2", ">Next<", ">Previous<",
 		// The query bar keeps the other params.
 		`<input type="hidden" name="cols" value="user.id">`,
-	}, []string{"<script>x()", "Include kind weird", `name="offset"`, "No spans match"})
+		`<input type="hidden" name="range" value="4h">`, `role="search"`,
+		// Time pill: label, the other ranges, custom range.
+		`class="sobs-pill`, `range=24h`, `aria-current="true"`, "Custom range",
+		// Rail: value text is the include link, exclude is a hover action with a label.
+		`aria-label="Include service api">api</a>`, `<span class="sobs-hover-actions"><a href="?cols=user.id`,
+		`aria-label="Exclude service api"`,
+		// Rows.
+		` sobs-rows">`,`<tr class="sobs-row"`, `data-lvl="error"`, `data-svc="api"`,
+		`data-ts-format="short"`, `data-utc-ts="2026-03-29 12:00:01.000"`, `>Error</td>`,
+	}, []string{"<script>x()", "Include kind weird", `name="offset"`, "No spans match",
+		"STATUS_CODE_", ">error</td>", "sobs-strip"})
 	if !strings.Contains(body, `class="nav-link active" title="Traces"`) {
 		t.Errorf("the Traces nav item is not highlighted")
 	}
@@ -146,14 +156,14 @@ func TestTraceExploreHandlerTraces(t *testing.T) {
 	// No matches: no stats query, and the empty state offers a way out.
 	rec, calls = traceExploreRender(t, "GET", "/traces/explore?list=traces&q=service%3Anone", nil, nil)
 	traceExploreContains(t, rec.Body.String(),
-		[]string{"No traces match", "Search the past 24 hours", "Clear the query"}, nil)
+		[]string{"No traces match", "Search the last 24 hours", "Clear the query"}, nil)
 	if len(calls) != 3 {
 		t.Errorf("calls = %v", calls)
 	}
 
 	// A 7 day window is not offered the narrower one.
 	rec, _ = traceExploreRender(t, "GET", "/traces/explore?range=7d", nil, nil)
-	traceExploreContains(t, rec.Body.String(), []string{"No spans match"}, []string{"Search the past 24 hours"})
+	traceExploreContains(t, rec.Body.String(), []string{"No spans match"}, []string{"Search the last 24 hours"})
 }
 
 func TestTraceExploreHandlerBadInput(t *testing.T) {
