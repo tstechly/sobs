@@ -99,7 +99,7 @@ func TestTraceExploreHandlerSpans(t *testing.T) {
 		`aria-label="Include service api">api</a>`, `<span class="sobs-hover-actions"><a href="?cols=user.id`,
 		`aria-label="Exclude service api"`,
 		// Rows.
-		` sobs-rows">`,`<tr class="sobs-row"`, `data-lvl="error"`, `data-svc="api"`,
+		` sobs-rows">`, `<tr class="sobs-row"`, `data-lvl="error"`, `data-svc="api"`,
 		`data-ts-format="short"`, `data-utc-ts="2026-03-29 12:00:01.000"`, `>Error</td>`,
 	}, []string{"<script>x()", "Include kind weird", `name="offset"`, "No spans match",
 		"STATUS_CODE_", ">error</td>", "sobs-strip"})
