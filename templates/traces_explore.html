@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+{% from "_page_header_macros.html" import render_page_header %}
+{% from "_ui_macros.html" import ui_assets, time_pill, query_bar, empty_state %}
+{% block title %}Trace Explorer{% endblock %}
+{% block content %}
+    {{ ui_assets() }}
+    {% set explore_header_actions %}
+        {{ time_pill(window_label, window_links, 'explore-from-ts', 'explore-to-ts') }}
+        <a href="{{ url_for('view_traces') }}"
+           class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-left me-1"></i>All Traces</a>
+    {% endset %}
+    {{ render_page_header('Trace Explorer', icon_class='bi bi-diagram-3', icon_text_class='text-warning', actions_html=explore_header_actions) }}
+    <!-- Custom range: hidden until the time pill unhides it. -->
+    <div class="mb-2" hidden>
+        <form method="get" class="d-flex flex-wrap gap-2 align-items-end">
+            {% for field in time_hidden %}
+                <input type="hidden" name="{{ field.name }}" value="{{ field.value }}">
+            {% endfor %}
+            <div>
+                <label class="form-label small text-secondary" for="explore-from-ts">From (UTC)</label>
+                <input type="text"
+                       name="from_ts"
+                       id="explore-from-ts"
+                       class="form-control form-control-sm"
+                       placeholder="2026-03-29 12:00:00"
+                       value="{{ from_ts }}">
+            </div>
+            <div>
+                <label class="form-label small text-secondary" for="explore-to-ts">To (UTC)</label>
+                <input type="text"
+                       name="to_ts"
+                       id="explore-to-ts"
+                       class="form-control form-control-sm"
+                       placeholder="2026-03-29 12:05:00"
+                       value="{{ to_ts }}">
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary">Apply</button>
+        </form>
+    </div>
+    {{ query_bar(q, error_msg, 'kv-keys', query_hidden) }}
+    <datalist id="kv-keys">
+        {% for key in key_options %}
+            <option value="{{ key }}"></option>
+        {% endfor %}
+    </datalist>
+    <details class="small mb-2">
+        <summary class="text-secondary">Query syntax</summary>
+        <div class="table-responsive">
+            <table class="table table-sm small mb-1">
+                <tbody>
+                    <tr>
+                        <td><code>checkout</code>, <code>"two words"</code></td>
+                        <td>Span name or status message contains the text, in any case. Quote URLs: <code>"https://x"</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>service:api</code></td>
+                        <td>Exact and case-sensitive. The cheapest filter, so use it to narrow heavy queries</td>
+                    </tr>
+                    <tr>
+                        <td><code>service:api*</code></td>
+                        <td><code>*</code> is a wildcard in an unquoted value</td>
+                    </tr>
+                    <tr>
+                        <td><code>service:(api OR web)</code></td>
+                        <td>Any of the values</td>
+                    </tr>
+                    <tr>
+                        <td><code>-service:api</code>, <code>NOT service:api</code></td>
+                        <td>Negation</td>
+                    </tr>
+                    <tr>
+                        <td><code>resource:"GET /checkout"</code></td>
+                        <td>Span name (also <code>resource_name</code>, <code>name</code>, <code>operation</code>)</td>
+                    </tr>
+                    <tr>
+                        <td><code>status:error</code></td>
+                        <td><code>error</code>, <code>ok</code> or <code>unset</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>kind:server</code></td>
+                        <td><code>server</code>, <code>client</code>, <code>producer</code>, <code>consumer</code> or <code>internal</code>. Matches little until SOBS stores the OTLP span kind; use Entry spans instead</td>
+                    </tr>
+                    <tr>
+                        <td><code>trace_id:abc123</code>, <code>span_id:abc123</code>, <code>parent_id:""</code></td>
+                        <td>Ids. <code>parent_id:""</code> finds root spans</td>
+                    </tr>
+                    <tr>
+                        <td><code>env:prod</code>, <code>version:1.4.2</code></td>
+                        <td>Deployment environment and service version</td>
+                    </tr>
+                    <tr>
+                        <td><code>duration:&gt;250ms</code>, <code>duration:[1s TO 5s]</code></td>
+                        <td>A unit is required: <code>ns</code>, <code>us</code>, <code>ms</code>, <code>s</code>, <code>m</code> or <code>h</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>@http.route:/checkout</code></td>
+                        <td>Span attribute. A key that isn't reserved also works without <code>@</code></td>
+                    </tr>
+                    <tr>
+                        <td><code>@http.route:*</code></td>
+                        <td>The attribute exists</td>
+                    </tr>
+                    <tr>
+                        <td><code>-@http.route:/checkout</code></td>
+                        <td>Also keeps spans without the attribute</td>
+                    </tr>
+                    <tr>
+                        <td><code>@http.status_code:&gt;=500</code>, <code>@http.status_code:[400 TO 499]</code></td>
+                        <td>Numeric comparison. Missing or non-numeric values never match</td>
+                    </tr>
+                    <tr>
+                        <td><code>@user.id:""</code></td>
+                        <td>Empty or missing attribute</td>
+                    </tr>
+                    <tr>
+                        <td><code>a b OR c</code>, <code>a (b OR c)</code></td>
+                        <td>A space means <code>AND</code>, which binds tighter than <code>OR</code>. Operators are upper case</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </details>
+    <div class="d-flex flex-wrap gap-2 mb-2">
+        <div class="btn-group btn-group-sm" role="group" aria-label="List view">
+            {% for link in list_links %}
+                <a class="btn btn-outline-secondary{% if link.active %} active{% endif %}"
+                   href="{{ link.url }}">{{ link.label }}</a>
+            {% endfor %}
+        </div>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Span scope">
+            {% for link in scope_links %}
+                <a class="btn btn-outline-secondary{% if link.active %} active{% endif %}"
+                   href="{{ link.url }}">{{ link.label }}</a>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="d-flex flex-column flex-lg-row gap-3">
+        <aside class="sobs-rail" aria-label="Facets">
+            {% for facet in facets %}
+                <details class="mb-2" open>
+                    <summary class="small fw-semibold">{{ facet.key }}</summary>
+                    {% if not facet.rows %}<div class="small text-secondary">No values</div>{% endif %}
+                    {% for item in facet.rows %}
+                        <div class="d-flex align-items-center gap-2 small">
+                            <span class="text-truncate flex-grow-1" title="{{ item.value }}">{{ item.value }}</span>
+                            <span class="text-secondary">{{ item.count }}</span>
+                            {% if item.include_url %}<a href="{{ item.include_url }}"
+   class="text-decoration-none px-1"
+   aria-label="Include {{ facet.key }} {{ item.value }}">+</a>{% endif %}
+                            {% if item.exclude_url %}<a href="{{ item.exclude_url }}"
+   class="text-decoration-none px-1"
+   aria-label="Exclude {{ facet.key }} {{ item.value }}">&minus;</a>{% endif %}
+                        </div>
+                    {% endfor %}
+                </details>
+            {% endfor %}
+            <form method="get" class="input-group input-group-sm">
+                {% for field in facet_hidden %}
+                    <input type="hidden" name="{{ field.name }}" value="{{ field.value }}">
+                {% endfor %}
+                <input type="text"
+                       name="facets"
+                       class="form-control"
+                       list="kv-keys"
+                       placeholder="@key"
+                       aria-label="Facet key">
+                <button type="submit" class="btn btn-outline-secondary">Add facet</button>
+            </form>
+        </aside>
+        <div class="flex-grow-1" style="min-width: 0">
+            {% if ran and not rows %}
+                {% if list_mode == 'traces' %}
+                    {{ empty_state('No traces match', empty_links) }}
+                {% else %}
+                    {{ empty_state('No spans match', empty_links) }}
+                {% endif %}
+            {% endif %}
+            {% if rows %}
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover small sobs-rows">
+                        {% if list_mode == 'traces' %}
+                            <thead>
+                                <tr>
+                                    <th><a href="{{ ts_sort_url }}">Start (UTC){% if sort == 'ts' %} &darr;{% endif %}</a></th>
+                                    <th>Root service</th>
+                                    <th>Root name</th>
+                                    <th>Duration (ms)</th>
+                                    <th><a href="{{ duration_sort_url }}">Matched spans (sort: slowest matching span){% if sort == 'duration' %} &darr;{% endif %}</a></th>
+                                    <th>Spans</th>
+                                    <th>Errors</th>
+                                    <th>Services</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in rows %}
+                                    <tr class="sobs-row"
+                                        data-lvl="{% if row.errors %}error{% else %}unset{% endif %}">
+                                        <td class="sobs-time"><a href="{{ url_for('view_traces', trace_id=row.trace_id) }}">{{ row.ts }}</a></td>
+                                        <td><span class="sobs-svc" data-svc="{{ row.root_service }}">{{ row.root_service }}</span></td>
+                                        <td class="sobs-msg">{{ row.root_name }}{% if row.no_root %} <span class="text-secondary">(no root)</span>{% endif %}</td>
+                                        <td>{{ row.duration_ms }}</td>
+                                        <td>{{ row.matched }} matched</td>
+                                        <td>{{ row.spans }}</td>
+                                        <td>{{ row.errors }}</td>
+                                        <td>{{ row.services }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        {% else %}
+                            <thead>
+                                <tr>
+                                    <th><a href="{{ ts_sort_url }}">Time (UTC){% if sort == 'ts' %} &darr;{% endif %}</a></th>
+                                    <th>Service</th>
+                                    <th>Name</th>
+                                    <th>Kind</th>
+                                    <th><a href="{{ duration_sort_url }}">Duration (ms){% if sort == 'duration' %} &darr;{% endif %}</a></th>
+                                    <th>Status</th>
+                                    {% for col in cols %}
+                                        <th>@{{ col }}</th>
+                                    {% endfor %}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in rows %}
+                                    <tr class="sobs-row"
+                                        data-lvl="{% if row.status == 'error' %}error{% else %}unset{% endif %}">
+                                        <td class="sobs-time"><a href="{{ url_for('view_traces', trace_id=row.trace_id) }}">{{ row.ts }}</a></td>
+                                        <td><span class="sobs-svc" data-svc="{{ row.service }}">{{ row.service }}</span></td>
+                                        <td class="sobs-msg">{{ row.name }}</td>
+                                        <td>{{ row.kind }}</td>
+                                        <td>{{ row.duration_ms }}</td>
+                                        <td{% if row.status_msg %} title="{{ row.status_msg }}"{% endif %}>{{ row.status }}</td>
+                                        {% for value in row.cols %}
+                                            <td>{{ value }}</td>
+                                        {% endfor %}
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        {% endif %}
+                    </table>
+                </div>
+            {% endif %}
+            {% if prev_url or next_url %}
+                <nav class="d-flex gap-2" aria-label="Pages">
+                    {% if prev_url %}<a class="btn btn-sm btn-outline-secondary" href="{{ prev_url }}">Previous</a>{% endif %}
+                    {% if next_url %}<a class="btn btn-sm btn-outline-secondary" href="{{ next_url }}">Next</a>{% endif %}
+                </nav>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

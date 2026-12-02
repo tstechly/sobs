@@ -104,10 +104,9 @@
   background: var(--svc, var(--bs-secondary-color));
 }
 
-/* Query bar. */
+/* Query bar. No width here: it would beat .input-group's flex sizing and wrap the button. */
 .sobs-qbar input[type='text'],
 .sobs-qbar input[type='search'] {
-  width: 100%;
   font-family: var(--bs-font-monospace);
 }
 
