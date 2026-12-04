@@ -30,7 +30,7 @@ recorded. Update the row in the PR that implements it.
 |---|---|---|---|---|---|---|
 | 1 | 00 | X2 help text, X3 `otel_traces` builder column, honest `time_series_percentiles` | — | — | **R1** | Merged (#1) |
 | 1 | 01 A | Built-in alert evaluator loop | — | — | — | — |
-| 1 | 02 A | T18 span fidelity (kind, events, links, status, scope) | — | — | — (replay decides) | — |
+| 1 | 02 A | T18 span fidelity (kind, events, links, status, scope) | — | — | — (replay decides) | Done in branch, not merged |
 | 1 | 02 B | M1/M2 metric fidelity, `counterRateSQL` | — | — | — (replay decides) | — |
 | 1 | 03 PR 1 | `/traces/services` catalog, service page, endpoint page | — | 02 A (root spans only) | — | — |
 | 1 | 04 PR 1 | `/metrics/catalog` | — | — | — | — |
