@@ -392,7 +392,7 @@ func (s *server) ingestOTLPTraces(body map[string]any) (int, error) {
 					// The exception event (OTel recordException) wins over span attributes.
 					errSource := mergeAttrs(spanAttrs, exceptionAttrs)
 					errType := spanAttrStr(errSource, "exception.type", "SpanError")
-					// message = span_attrs.get("exception.message", span_attrs.get("error.message", span.name))
+					// message = errSource.get("exception.message", errSource.get("error.message", span.name))
 					var message string
 					if v, ok := errSource["exception.message"]; ok {
 						message = toStr(v)
