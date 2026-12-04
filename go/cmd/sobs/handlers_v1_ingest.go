@@ -210,8 +210,9 @@ func (s *server) handleV1Ai(w http.ResponseWriter, r *http.Request) {
 		"SpanKind": "CLIENT", "ServiceName": service, "ResourceAttributes": map[string]any{},
 		"ScopeName": "sobs-ai", "ScopeVersion": "", "SpanAttributes": attrs,
 		"Duration": durationNs, "StatusCode": "STATUS_CODE_OK", "StatusMessage": "",
-		"Events": map[string]any{"Timestamp": []any{}, "Name": []any{}, "Attributes": []any{}},
-		"Links":  map[string]any{"TraceId": []any{}, "SpanId": []any{}, "TraceState": []any{}, "Attributes": []any{}},
+		// Nested columns take flattened keys; chDB silently discards the object form.
+		"Events.Timestamp": []any{}, "Events.Name": []any{}, "Events.Attributes": []any{},
+		"Links.TraceId": []any{}, "Links.SpanId": []any{}, "Links.TraceState": []any{}, "Links.Attributes": []any{},
 	}
 	if err := s.enqueueWrite(func() error {
 		// app.py ingest_ai inserts via _insert_rows_json_each_row (normalizes the DateTime columns).

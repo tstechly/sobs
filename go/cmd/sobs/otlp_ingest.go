@@ -240,6 +240,7 @@ func (s *server) ingestOTLPLogs(body map[string]any) (int, error) {
 		for _, sc := range scopes {
 			so, _ := sc.(map[string]any)
 			scopeAttrs := otlpScopeAttrs(so)
+			scopeName, scopeVersion := otlpScopeNameVersion(so)
 			recs, _ := so["logRecords"].([]any)
 			for _, rec := range recs {
 				m, _ := rec.(map[string]any)
@@ -257,7 +258,7 @@ func (s *server) ingestOTLPLogs(body map[string]any) (int, error) {
 					"TraceFlags": 0, "SeverityText": level, "SeverityNumber": severityNumber(level),
 					"ServiceName": service, "Body": bodyStr, "ResourceSchemaUrl": "",
 					"ResourceAttributes": otlpStringifyAttrs(resAttrs), "ScopeSchemaUrl": "",
-					"ScopeName": "", "ScopeVersion": "", "ScopeAttributes": otlpStringifyAttrs(scopeAttrs),
+					"ScopeName": scopeName, "ScopeVersion": scopeVersion, "ScopeAttributes": otlpStringifyAttrs(scopeAttrs),
 					"LogAttributes": otlpStringifyAttrs(mergeAttrs(resAttrs, scopeAttrs, recAttrs)),
 					"EventName":     toStr(recAttrs["event.name"]),
 				})
@@ -313,6 +314,7 @@ func (s *server) ingestOTLPTraces(body map[string]any) (int, error) {
 		for _, sc := range scopes {
 			so, _ := sc.(map[string]any)
 			scopeAttrs := otlpScopeAttrs(so)
+			scopeName, scopeVersion := otlpScopeNameVersion(so)
 			spans, _ := so["spans"].([]any)
 			for _, sp := range spans {
 				m, _ := sp.(map[string]any)
@@ -327,8 +329,10 @@ func (s *server) ingestOTLPTraces(body map[string]any) (int, error) {
 				// an oversized value can't silently truncate; jsonenc renders int and int64
 				// identically, so this doesn't affect output bytes.
 				var statusCode int64
+				var statusMessage string
 				if st, ok := m["status"].(map[string]any); ok {
 					statusCode = otlpInt(st["code"])
+					statusMessage = toStr(st["message"])
 				}
 				status := "UNSET"
 				if statusCode == 1 {
@@ -337,21 +341,26 @@ func (s *server) ingestOTLPTraces(body map[string]any) (int, error) {
 					status = "ERROR"
 				}
 				spanAttrs := otlpKVList(asList(m["attributes"]))
+				if statusMessage == "" {
+					statusMessage = toStr(spanAttrs["status.message"])
+				}
 				merged := mergeAttrs(resAttrs, scopeAttrs, spanAttrs)
 				ts := nsToISO(startNs)
 				spanName := toStr(m["name"])
 				traceID := otlpHexID(m["traceId"], 32)
 				spanID := otlpHexID(m["spanId"], 16)
 				parentSpanID := otlpHexID(m["parentSpanId"], 16)
-				rows = append(rows, map[string]any{
+				row := map[string]any{
 					"Timestamp": ts, "TraceId": traceID, "SpanId": spanID, "ParentSpanId": parentSpanID,
-					"TraceState": "", "SpanName": spanName,
-					"SpanKind": orDefault(toStr(spanAttrs["span.kind"]), "INTERNAL"), "ServiceName": service,
-					"ResourceAttributes": otlpStringifyAttrs(resAttrs), "ScopeName": "", "ScopeVersion": "",
+					"TraceState": toStr(m["traceState"]), "SpanName": spanName,
+					"SpanKind": otlpSpanKind(m["kind"], spanAttrs["span.kind"]), "ServiceName": service,
+					"ResourceAttributes": otlpStringifyAttrs(resAttrs), "ScopeName": scopeName, "ScopeVersion": scopeVersion,
 					"SpanAttributes": otlpStringifyAttrs(merged),
 					"Duration":       maxInt64(0, int64(durationMs*1_000_000)),
-					"StatusCode":     traceStatusCode(status), "StatusMessage": toStr(spanAttrs["status.message"]),
-				})
+					"StatusCode":     traceStatusCode(status), "StatusMessage": statusMessage,
+				}
+				exceptionAttrs := addOTLPEventsAndLinks(row, m)
+				rows = append(rows, row)
 				// app.py renders duration_ms as an int 0 when end<=start (the `else 0` branch) and a
 				// float otherwise; mirror that so the /tail payload matches.
 				var durVal any = durationMs
@@ -380,15 +389,17 @@ func (s *server) ingestOTLPTraces(body map[string]any) (int, error) {
 				// ERROR-status spans become synthetic otel_logs exception rows, mirroring
 				// app.py _proto_traces_to_events -> _insert_error_events.
 				if strings.Contains(strings.ToUpper(status), "ERROR") {
-					errType := spanAttrStr(spanAttrs, "exception.type", "SpanError")
+					// The exception event (OTel recordException) wins over span attributes.
+					errSource := mergeAttrs(spanAttrs, exceptionAttrs)
+					errType := spanAttrStr(errSource, "exception.type", "SpanError")
 					// message = span_attrs.get("exception.message", span_attrs.get("error.message", span.name))
 					var message string
-					if v, ok := spanAttrs["exception.message"]; ok {
+					if v, ok := errSource["exception.message"]; ok {
 						message = toStr(v)
 					} else {
-						message = spanAttrStr(spanAttrs, "error.message", spanName)
+						message = spanAttrStr(errSource, "error.message", spanName)
 					}
-					stack := spanAttrStr(spanAttrs, "exception.stacktrace", "")
+					stack := spanAttrStr(errSource, "exception.stacktrace", "")
 					errAttrs := otlpStringifyAttrs(merged)
 					errAttrs["exception.type"] = errType
 					errAttrs["exception.message"] = message
@@ -444,6 +455,67 @@ func (s *server) ingestOTLPTraces(body map[string]any) (int, error) {
 		s.sseBroadcast(ev)
 	}
 	return len(rows), nil
+}
+
+// addOTLPEventsAndLinks sets the Events.* and Links.* columns on a span row and returns the
+// non-empty exception.* attributes of the first "exception" event. The nested columns need
+// flattened keys: chDB silently discards the object form ("Events": {"Name": [...]}), see
+// TestOTLPIngestRoundTrip. Event times are formatted here because insertRowsNormalized only
+// rewrites top-level DateTime keys.
+func addOTLPEventsAndLinks(row, span map[string]any) map[string]any {
+	times, names, eventAttrs := []any{}, []any{}, []any{}
+	var exception map[string]any
+	for _, e := range asList(span["events"]) {
+		ev, ok := e.(map[string]any)
+		if !ok {
+			continue
+		}
+		name := toStr(ev["name"])
+		attrs := otlpKVList(asList(ev["attributes"]))
+		times = append(times, time.Unix(0, otlpInt(ev["timeUnixNano"])).UTC().Format("2006-01-02 15:04:05.000000000"))
+		names = append(names, name)
+		eventAttrs = append(eventAttrs, otlpStringifyAttrs(attrs))
+		if name == "exception" && exception == nil {
+			exception = map[string]any{}
+			for _, k := range []string{"exception.type", "exception.message", "exception.stacktrace"} {
+				if toStr(attrs[k]) != "" {
+					exception[k] = attrs[k]
+				}
+			}
+		}
+	}
+	traceIDs, spanIDs, states, linkAttrs := []any{}, []any{}, []any{}, []any{}
+	for _, l := range asList(span["links"]) {
+		link, ok := l.(map[string]any)
+		if !ok {
+			continue
+		}
+		traceIDs = append(traceIDs, otlpHexID(link["traceId"], 32))
+		spanIDs = append(spanIDs, otlpHexID(link["spanId"], 16))
+		states = append(states, toStr(link["traceState"]))
+		linkAttrs = append(linkAttrs, otlpStringifyAttrs(otlpKVList(asList(link["attributes"]))))
+	}
+	row["Events.Timestamp"], row["Events.Name"], row["Events.Attributes"] = times, names, eventAttrs
+	row["Links.TraceId"], row["Links.SpanId"] = traceIDs, spanIDs
+	row["Links.TraceState"], row["Links.Attributes"] = states, linkAttrs
+	return exception
+}
+
+// otlpSpanKind maps the OTLP span kind to SOBS's upper-case convention. Order: OTLP `kind`
+// field (number, or enum name from some JSON exporters), legacy `span.kind` attribute, INTERNAL.
+func otlpSpanKind(kind any, attrFallback any) string {
+	names := []string{"INTERNAL", "SERVER", "CLIENT", "PRODUCER", "CONSUMER"} // OTLP 1..5
+	if s, ok := kind.(string); ok {
+		s = strings.TrimPrefix(strings.ToUpper(s), "SPAN_KIND_")
+		for _, n := range names {
+			if s == n {
+				return n
+			}
+		}
+	} else if n := otlpInt(kind); n >= 1 && n <= int64(len(names)) {
+		return names[n-1]
+	}
+	return orDefault(strings.ToUpper(toStr(attrFallback)), "INTERNAL")
 }
 
 // spanAttrStr mirrors str(span_attrs.get(key, default)) for the exception-derivation logic:
@@ -576,6 +648,12 @@ func otlpScopeAttrs(so map[string]any) map[string]any {
 		return otlpKVList(asList(sc["attributes"]))
 	}
 	return map[string]any{}
+}
+
+// otlpScopeNameVersion returns the instrumentation scope's name and version.
+func otlpScopeNameVersion(so map[string]any) (string, string) {
+	sc, _ := so["scope"].(map[string]any)
+	return toStr(sc["name"]), toStr(sc["version"])
 }
 
 func otlpDPValue(dp map[string]any) float64 {

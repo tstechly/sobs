@@ -83,7 +83,7 @@ job_build() {
             mkdir -p "$GOCOVERDIR"
             go test -p 2 -count=1 -cover -covermode=atomic ./... -args -test.gocoverdir="$GOCOVERDIR"
             SOBS_CHDB_MAX_SERVER_MB=0 SOBS_GOCOVER=1 go test -tags chdb -run TestGoldenCorpus -v ./goldenreplay/...
-            SOBS_CHDB_MAX_SERVER_MB=0 go test -tags chdb -count=1 -run TestBuilderSQLExecutes ./cmd/sobs/
+            SOBS_CHDB_MAX_SERVER_MB=0 go test -tags chdb -count=1 -run "TestBuilderSQLExecutes|TestOTLPIngestRoundTrip" ./cmd/sobs/
             SOBS_CHDB_MAX_SERVER_MB=0 go test -tags chdb -count=1 -run TraceExplore ./cmd/sobs/
             ./coverage_gate.sh "$GOCOVERDIR"'
     fi
