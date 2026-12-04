@@ -23,7 +23,7 @@ paragraph agrees with this table; if one disagrees, the spec wins and this file 
 `R` = needs a golden re-capture (§4). Everything without `R` is zero-re-capture and zero-DDL by
 design; the replay (`TestGoldenCorpus`, chdb) must pass unchanged.
 
-`Status` is merge state as of 2026-11-30, not a check of acceptance criteria. `—` = no merge
+`Status` is merge state as of 2026-12-03, not a check of acceptance criteria. `—` = no merge
 recorded. Update the row in the PR that implements it.
 
 | Wave | PR | What | H (hard) | D (degraded until) | R | Status |
@@ -43,7 +43,7 @@ recorded. Update the row in the PR that implements it.
 | 1 | L16 | Bare `LIMIT 10000` on `/logs?analyze=1` (matrix row is the spec) | — | — | — (replay decides) | — |
 | 2 | 01 B | `metric`, `log`, `apm` condition types | **02 A** (roadmap choice, below) | 02 B (`rate` sketch; two-pod test `t.Skip`) | **R2** | — |
 | 2 | 04 PR 3 | Explorer counter rates + histogram percentiles | **02 B** | — | — | — |
-| 2 | 05 PR 2 | `/traces/explore` lists, facets, autocomplete | **05 PR 1** | 02 A (`kind:` terms) | — | — |
+| 2 | 05 PR 2 | `/traces/explore` lists, facets, autocomplete | **05 PR 1** | 02 A (`kind:` terms) | — | Merged (#5); amd64 CI run unconfirmed |
 | 2 | 06 PR 1 | `logKVProfile`, `kvField.EnumLabel` | **05 PR 1** | — | — | — |
 | 2 | 07 PR 2 | Focus mode, edge page, resource map, Dependencies card | **07 PR 1**, **03 PR 1** (card) | 02 A | — | — |
 | 2 | 08 PR 2 | `detail=1` span info | **08 PR 1** | 02 A (events, links; error summary and SQL work today) | — | — |
@@ -62,7 +62,7 @@ recorded. Update the row in the PR that implements it.
 | 5 | 09 PR 5 | Log-based metrics | **09 PR 3** | — | — | — |
 | 6 | batch | Spec 03 §9 nav/link/scope batch (§4) | each item's target PR | — | **R3** | — |
 | UI | 11 PR 1 | UI kit: `sobs-ui.css`, `sobs-ui.js`, `_ui_macros.html`, `windowLinks`/`windowLabel` | — | — | — | Merged (#3); prompt step 7 Playwright run unconfirmed |
-| UI | 11 PR 2 | Explorer layout: query bar, facet rail, volume strip, compact rows, time pill | **11 PR 1**, per page **06 PR 2** / **05 PR 2** | 05 PR 3 (no traces strip) | — | — |
+| UI | 11 PR 2 | Explorer layout: query bar, facet rail, volume strip, compact rows, time pill | **11 PR 1**, per page **06 PR 2** / **05 PR 2** | 05 PR 3 (no traces strip) | — | Traces explorer done (#6); logs + strip pending |
 | UI | 11 PR 3 | Row side panel, "add as column", no trace-id column | **11 PR 2** | 08 PR 2 (raw span only in the panel) | — | — |
 | UI | 11 PR 4 | Kit on spec 03/04/07/08 pages: pill, synced charts, one colour per service | **11 PR 1** + each target page | — | — | — |
 | UI | 12 PR 1 | `base.html` theme + grouped nav + header macro + chart theme; `/logs`, `/traces` rows, time label, empty state | **11 PR 1** | — | **R4** | — |
@@ -96,7 +96,7 @@ Exact names are binding: a reuser greps for them, so a rename breaks the reuse.
 |---|---|---|---|
 | `go/cmd/sobs/urlmap_native.go` | `init()` adding `endpointPaths[...]` | any new-page PR: 03 PR 1, 04 PR 1/2, 05 PR 2, 06 PR 2, 07 PR 1, 08 PR 1, 09 PR 3, 10 PR 4 | all of them; one line each (`view_services`, `view_metrics_catalog`, `view_metrics_explorer`, `view_trace_explore`, `view_log_explore`, `view_service_map`, `view_trace_view`, `view_logs_settings`, `view_service_compare`) |
 | `go/cmd/sobs/page_window.go` | `pageWindow`, `seriesBounds`, `bucketAxis` (spec 03 §3.5) | 03 PR 1 or 04 PR 2 (or 05 PR 2 / 06 PR 2 / 07 PR 1 if first). **Exists:** created by 11 PR 1 | 04, 05, 06, 07, 10 PR 3. `fillBuckets` (zero-fill) stays in `handlers_services.go` |
-| `go/cmd/sobs/apm_sql.go` | `entrySpanPredicate` (spec 03 §3.1, root CLIENT excluded) | 03 PR 1 or 01 B (or 05 PR 2) | 01 B, 03, 05 (`scope=entry`), 07, 10 PR 3 |
+| `go/cmd/sobs/apm_sql.go` | `entrySpanPredicate` (spec 03 §3.1, root CLIENT excluded) | 03 PR 1 or 01 B (or 05 PR 2). **Exists:** created by 05 PR 2 | 01 B, 03, 05 (`scope=entry`), 07, 10 PR 3 |
 | `go/cmd/sobs/kvquery.go` | `compileKV`, `kvAppend`, `kvField`, `traceKVProfile`; `parseKV` in `kvquery_parse.go` | 05 PR 1 only | 06 PR 1 (`logKVProfile`, `EnumLabel`), 06 PR 4 (`kvPattern`), 08 PR 3 (`traceViewKVProfile`), 09 PR 2 (`matchKV`, reuses `parseKV`), R3 (01 `query`) |
 | `go/cmd/sobs/svctag_sql.go` | `svcTagEnvExpr`, `svcTagVersionExpr` (then `svcTagScope`, `parseSvcTagScope`, `svcTagEnvValues` in 10 PR 1) | 10 PR 1 or 05 PR 1 (05 PR 1 creates only the two expression funcs). **Exists:** the two funcs, from 05 PR 1 | 05 PR 1 (`env:`/`version:` terms), 06 PR 1, 10 PR 2–5 |
 | `go/cmd/sobs/peer_rules.go` | `peerRules`, `peerKeySQL`, `peerKeyGo` | 07 PR 1 or 08 PR 1 | the other |

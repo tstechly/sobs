@@ -142,14 +142,16 @@
                     {% if not facet.rows %}<div class="small text-secondary">No values</div>{% endif %}
                     {% for item in facet.rows %}
                         <div class="d-flex align-items-center gap-2 small">
-                            <span class="text-truncate flex-grow-1" title="{{ item.value }}">{{ item.value }}</span>
-                            <span class="text-secondary">{{ item.count }}</span>
                             {% if item.include_url %}<a href="{{ item.include_url }}"
+   class="text-truncate flex-grow-1 text-decoration-none"
+   title="{{ item.value }}"
+   aria-label="Include {{ facet.key }} {{ item.value }}">{{ item.value }}</a>{% else %}<span class="text-truncate flex-grow-1" title="{{ item.value }}">{{ item.value }}</span>{% endif %}
+                            <span class="text-secondary">{{ item.count }}</span>
+                            {% if item.exclude_url %}
+                                <span class="sobs-hover-actions"><a href="{{ item.exclude_url }}"
    class="text-decoration-none px-1"
-   aria-label="Include {{ facet.key }} {{ item.value }}">+</a>{% endif %}
-                            {% if item.exclude_url %}<a href="{{ item.exclude_url }}"
-   class="text-decoration-none px-1"
-   aria-label="Exclude {{ facet.key }} {{ item.value }}">&minus;</a>{% endif %}
+   aria-label="Exclude {{ facet.key }} {{ item.value }}"><i class="bi bi-dash-circle" aria-hidden="true"></i></a></span>
+                            {% endif %}
                         </div>
                     {% endfor %}
                 </details>
@@ -195,7 +197,10 @@
                                 {% for row in rows %}
                                     <tr class="sobs-row"
                                         data-lvl="{% if row.errors %}error{% else %}unset{% endif %}">
-                                        <td class="sobs-time"><a href="{{ url_for('view_traces', trace_id=row.trace_id) }}">{{ row.ts }}</a></td>
+                                        <td class="sobs-time"><a href="{{ url_for('view_traces', trace_id=row.trace_id) }}"
+   class="sobs-tz-ts"
+   data-ts-format="short"
+   data-utc-ts="{{ row.ts }}">{{ row.ts }}</a></td>
                                         <td><span class="sobs-svc" data-svc="{{ row.root_service }}">{{ row.root_service }}</span></td>
                                         <td class="sobs-msg">{{ row.root_name }}{% if row.no_root %} <span class="text-secondary">(no root)</span>{% endif %}</td>
                                         <td>{{ row.duration_ms }}</td>
@@ -224,12 +229,15 @@
                                 {% for row in rows %}
                                     <tr class="sobs-row"
                                         data-lvl="{% if row.status == 'error' %}error{% else %}unset{% endif %}">
-                                        <td class="sobs-time"><a href="{{ url_for('view_traces', trace_id=row.trace_id) }}">{{ row.ts }}</a></td>
+                                        <td class="sobs-time"><a href="{{ url_for('view_traces', trace_id=row.trace_id) }}"
+   class="sobs-tz-ts"
+   data-ts-format="short"
+   data-utc-ts="{{ row.ts }}">{{ row.ts }}</a></td>
                                         <td><span class="sobs-svc" data-svc="{{ row.service }}">{{ row.service }}</span></td>
                                         <td class="sobs-msg">{{ row.name }}</td>
                                         <td>{{ row.kind }}</td>
                                         <td>{{ row.duration_ms }}</td>
-                                        <td{% if row.status_msg %} title="{{ row.status_msg }}"{% endif %}>{{ row.status }}</td>
+                                        <td{% if row.status_msg %} title="{{ row.status_msg }}"{% endif %}>{% if row.status == 'error' %}Error{% endif %}</td>
                                         {% for value in row.cols %}
                                             <td>{{ value }}</td>
                                         {% endfor %}
@@ -248,4 +256,7 @@
             {% endif %}
         </div>
     </div>
+    <script>
+        if (window.sobsTimezone) window.sobsTimezone.refreshTimestamps('.sobs-tz-ts[data-utc-ts]');
+    </script>
 {% endblock %}
