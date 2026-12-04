@@ -62,7 +62,7 @@ recorded. Update the row in the PR that implements it.
 | 5 | 09 PR 5 | Log-based metrics | **09 PR 3** | — | — | — |
 | 6 | batch | Spec 03 §9 nav/link/scope batch (§4) | each item's target PR | — | **R3** | — |
 | UI | 11 PR 1 | UI kit: `sobs-ui.css`, `sobs-ui.js`, `_ui_macros.html`, `windowLinks`/`windowLabel` | — | — | — | Merged (#3); prompt step 7 Playwright run unconfirmed |
-| UI | 11 PR 2 | Explorer layout: query bar, facet rail, volume strip, compact rows, time pill | **11 PR 1**, per page **06 PR 2** / **05 PR 2** | 05 PR 3 (no traces strip) | — | Traces explorer done; logs + strip pending |
+| UI | 11 PR 2 | Explorer layout: query bar, facet rail, volume strip, compact rows, time pill | **11 PR 1**, per page **06 PR 2** / **05 PR 2** | 05 PR 3 (no traces strip) | — | Traces explorer done (#6); logs + strip pending |
 | UI | 11 PR 3 | Row side panel, "add as column", no trace-id column | **11 PR 2** | 08 PR 2 (raw span only in the panel) | — | — |
 | UI | 11 PR 4 | Kit on spec 03/04/07/08 pages: pill, synced charts, one colour per service | **11 PR 1** + each target page | — | — | — |
 | UI | 12 PR 1 | `base.html` theme + grouped nav + header macro + chart theme; `/logs`, `/traces` rows, time label, empty state | **11 PR 1** | — | **R4** | — |
