@@ -45,7 +45,7 @@ func (s *server) newEngineFlash(r *http.Request, flashes []any) *render.Engine {
 	e := render.New(s.cfg.TemplateDir)
 	// Custom `mask` filter (app.py _mask_value_for_output): redacts sensitive keys/patterns
 	// per the active DLP rules. Depends on per-request settings, so install it here.
-	e.SetMaskFunc(s.maskValueForOutput)
+	e.SetMaskFunc(s.requestMaskFunc())
 	base := s.effectiveBasePath(r)
 	e.AddFunc("url_for", func(pos []any, kw map[string]any) (any, error) {
 		return s.urlFor(base, pos, kw, e.KWOrder())

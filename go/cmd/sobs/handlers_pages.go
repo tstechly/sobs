@@ -2518,7 +2518,12 @@ func (s *server) handleViewLogs(w http.ResponseWriter, r *http.Request) {
 			levelStats, serviceStats = s.computeLogStats(queryWhere, queryParams)
 			if runAdvancedAnalysis {
 				if res, err := s.db.Execute("SELECT SeverityText, ServiceName, Body, LogAttributes FROM otel_logs "+queryWhere, queryParams...); err == nil {
-					advancedAnalysis = computeAdvancedLogAnalysis(rowMaps(res), levelStats, serviceStats)
+					// Mask before analysis: keyword tokens split a secret past the template filter.
+					analysisRows, mask := rowMaps(res), s.requestMaskFunc()
+					for _, row := range analysisRows {
+						row["Body"] = mask(row["Body"])
+					}
+					advancedAnalysis = computeAdvancedLogAnalysis(analysisRows, levelStats, serviceStats)
 				} else {
 					queryErr = err
 				}

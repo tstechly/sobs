@@ -247,11 +247,11 @@
             <div class="d-flex flex-wrap gap-2">
               {% for tag in tag_stats %}
               {% set safe_key = tag.key | replace("'", "''") %}
-              {% set safe_val = tag.value | replace("'", "''") %}
+              {% set safe_val = tag.value | mask | replace("'", "''") %}
               <a href="{{ url_for('view_logs', q=q, level=level, service=service, trace_id=trace_id, trace_ids=trace_ids_csv, sql="has_tag('" + safe_key + "','" + safe_val + "')", from_ts=from_ts, to_ts=to_ts, live=live, sort_by=sort_by, sort_dir=sort_dir, limit=limit, offset=0, stats='1') }}"
                  class="badge bg-info-subtle text-info-emphasis text-decoration-none"
-                 title="Filter by {{ tag.key }}={{ tag.value }}">
-                <i class="bi bi-tag me-1"></i>{{ tag.key }}={{ tag.value }}: {{ tag.count }}
+                 title="Filter by {{ tag.key }}={{ tag.value|mask }}">
+                <i class="bi bi-tag me-1"></i>{{ tag.key }}={{ tag.value|mask }}: {{ tag.count }}
               </a>
               {% endfor %}
             </div>
@@ -357,18 +357,18 @@
       <tr>
         <td class="text-secondary small font-monospace sobs-tz-ts" data-utc-ts="{{ log.ts }}" data-label="Timestamp">{{ log.ts[:23] }}</td>
         <td data-label="Level"><span class="badge badge-level-{{ log.level }}">{{ log.level }}</span></td>
-        <td data-label="Service"><span class="badge bg-secondary">{{ log.service or '—' }}</span></td>
+        <td data-label="Service"><span class="badge bg-secondary">{{ (log.service or '—')|mask }}</span></td>
         <td class="log-body" data-label="Message">
-          <span class="log-body-text">{{ log.body }}</span>
+          <span class="log-body-text">{{ log.body|mask }}</span>
           {% if log.tags %}
           <div class="d-flex flex-wrap gap-1 mt-1">
             {% for tag in log.tags %}
             {% set safe_tag_key = tag.key | replace("'", "''") %}
-            {% set safe_tag_val = tag.value | replace("'", "''") %}
+            {% set safe_tag_val = tag.value | mask | replace("'", "''") %}
             <a href="{{ url_for('view_logs', q=q, level=level, service=service, trace_id=trace_id, trace_ids=trace_ids_csv, sql="has_tag('" + safe_tag_key + "','" + safe_tag_val + "')", from_ts=from_ts, to_ts=to_ts, live=live, sort_by=sort_by, sort_dir=sort_dir, limit=limit, offset=0, stats='1') }}"
                class="badge {% if tag.is_auto %}bg-info-subtle text-info-emphasis{% else %}bg-success-subtle text-success-emphasis{% endif %} text-decoration-none"
-               title="{{ 'Auto-tag' if tag.is_auto else 'Manual tag' }}: {{ tag.key }}={{ tag.value }}">
-              <i class="bi bi-tag me-1"></i>{{ tag.key }}={{ tag.value }}
+               title="{{ 'Auto-tag' if tag.is_auto else 'Manual tag' }}: {{ tag.key }}={{ tag.value|mask }}">
+              <i class="bi bi-tag me-1"></i>{{ tag.key }}={{ tag.value|mask }}
             </a>
             {% endfor %}
           </div>

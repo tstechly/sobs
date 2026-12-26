@@ -61,7 +61,11 @@ func (s *server) sseBroadcast(fields *jsonenc.Object) {
 	if s.sse == nil {
 		return
 	}
-	s.sse.broadcast(string(jsonenc.Encode(fields, jsonenc.Options{SortKeys: false, EnsureASCII: false, ItemSep: ", ", KeySep: ": "})))
+	s.sse.broadcast(encodeSSEEvent(fields))
+}
+
+func encodeSSEEvent(fields *jsonenc.Object) string {
+	return string(jsonenc.Encode(fields, jsonenc.Options{SortKeys: false, EnsureASCII: false, ItemSep: ", ", KeySep: ": "}))
 }
 
 // GET /tail — app.py tail_stream: a Server-Sent Events stream of live logs/traces. Opens with
@@ -95,7 +99,7 @@ func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
 			if !sseEventMatches(ev, source, serviceFilter) {
 				continue
 			}
-			if _, err := w.Write([]byte("data: " + ev + "\n\n")); err != nil {
+			if _, err := w.Write([]byte("data: " + s.maskTailEvent(ev) + "\n\n")); err != nil {
 				return
 			}
 			if flusher != nil {
@@ -110,6 +114,29 @@ func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// maskTailEvent applies output masking to a log event's body and service (the live rows of
+// /logs). It runs after filtering, so the service filter still matches the stored name.
+func (s *server) maskTailEvent(eventJSON string) string {
+	v, _ := parseJSONValue([]byte(eventJSON))
+	ev := asObject(v)
+	if sseEventField(ev, "source") != "logs" {
+		return eventJSON
+	}
+	mask, changed := s.requestMaskFunc(), false
+	for _, key := range []string{"body", "service"} {
+		if raw := sseEventField(ev, key); raw != "" {
+			if masked := mask(raw); masked != raw {
+				ev.Set(key, masked)
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return eventJSON
+	}
+	return encodeSSEEvent(ev)
 }
 
 // sseEventMatches mirrors the source/service filtering in app.py's _generate loop

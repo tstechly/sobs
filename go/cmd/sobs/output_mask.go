@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"sync"
 
 	"github.com/sobs/sobs/internal/jsonenc"
 )
@@ -129,6 +130,19 @@ func (s *server) maskStringForOutput(value any) string {
 		str = re.replaceAll(str, maskMASK)
 	}
 	return str
+}
+
+// requestMaskFunc is maskValueForOutput with the rules loaded once, on first use. A page render
+// calls the mask filter per cell, and each load reads settings from the store.
+func (s *server) requestMaskFunc() func(any) any {
+	load := sync.OnceValue(func() func(any) any {
+		if !s.appSettingBool("masking.output_enabled", true) {
+			return func(v any) any { return v }
+		}
+		keys, patterns := s.activeSensitiveKeys(), s.activeMaskPatterns()
+		return func(v any) any { return maskPayloadJSON(v, keys, patterns, true) }
+	})
+	return func(v any) any { return load()(v) }
 }
 
 func maskPayloadJSON(v any, keys map[string]bool, patterns []*userRegex, maskSQL bool) any {

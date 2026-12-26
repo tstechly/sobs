@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sobs/sobs/internal/store/storetest"
 )
 
 // cov95_b15_handlers_tail_test.go — batch 15 coverage for cmd/sobs/handlers_tail.go:
@@ -85,7 +87,7 @@ func TestHandleTail_OpeningFrame(t *testing.T) {
 // while /tail is connected, and asserts the matching event reaches the HTTP response body — the
 // select's `case ev := <-ch` branch, including the sseEventMatches filter call.
 func TestHandleTail_BroadcastEventReachesSubscriber(t *testing.T) {
-	s := &server{sse: newSSEBroker()}
+	s := &server{sse: newSSEBroker(), db: &storetest.FakeDB{}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	r := httptest.NewRequest(http.MethodGet, "/tail?source=logs&service=checkout", nil).WithContext(ctx)
