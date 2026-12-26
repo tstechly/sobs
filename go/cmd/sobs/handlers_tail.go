@@ -79,6 +79,7 @@ func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, jsonenc.NewObject().Set("error", filterErr))
 		return
 	}
+	mask := s.loadTailMask()
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream; charset=utf-8")
 	h.Set("Cache-Control", "no-cache")
@@ -91,7 +92,8 @@ func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := s.sse.subscribe()
 	defer s.sse.unsubscribe(ch)
-	maskEvent := s.newTailMasker(tailMaskRefresh)
+	refresh := time.NewTicker(tailMaskRefresh)
+	defer refresh.Stop()
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -102,12 +104,14 @@ func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
 			if !sseEventMatches(ev, filter) {
 				continue
 			}
-			if _, err := w.Write([]byte("data: " + maskEvent(ev) + "\n\n")); err != nil {
+			if _, err := w.Write([]byte("data: " + maskTailEvent(ev, mask) + "\n\n")); err != nil {
 				return
 			}
 			if flusher != nil {
 				flusher.Flush()
 			}
+		case <-refresh.C:
+			mask = s.loadTailMask()
 		case <-ticker.C:
 			if _, err := w.Write([]byte(": keepalive\n\n")); err != nil {
 				return
@@ -120,20 +124,14 @@ func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
 }
 
 // tailMaskRefresh bounds how long a /tail connection keeps using masking rules after they change.
-const tailMaskRefresh = 5 * time.Second
+var tailMaskRefresh = 5 * time.Second
 
-// newTailMasker returns one connection's event masker. The rules are reused between events and
-// reloaded once they are older than refresh: loading them per event reads settings from the store
-// each time, too slow to drain the subscriber queue during a burst. Not safe for concurrent use.
-func (s *server) newTailMasker(refresh time.Duration) func(string) string {
-	var mask func(any) any
-	var loadedAt time.Time
-	return func(eventJSON string) string {
-		if mask == nil || time.Since(loadedAt) >= refresh {
-			mask, loadedAt = s.requestMaskFunc(), time.Now()
-		}
-		return maskTailEvent(eventJSON, mask)
-	}
+// loadTailMask reads the masking rules now. requestMaskFunc defers that to its first use, which
+// would stall a burst's first event on the store while the subscriber queue overflows.
+func (s *server) loadTailMask() func(any) any {
+	mask := s.requestMaskFunc()
+	mask("")
+	return mask
 }
 
 // maskTailEvent applies output masking to a log event's body and service (the live rows of

@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -25,34 +27,82 @@ func TestMaskTailEvent(t *testing.T) {
 	}
 }
 
-func TestTailMaskerReusesAndRefreshesRules(t *testing.T) {
-	const ev = `{"source": "logs", "service": "svc", "body": "from a@example.com"}`
-	settings := map[string]string{}
-	inner := storetest.SettingsDB(settings)
-	queries := 0
-	s := &server{db: &storetest.FakeDB{ExecuteFunc: func(q string, p ...any) (*store.Result, error) {
-		queries++
+// syncRecorder lets a test read a stream while the handler is still writing it.
+type syncRecorder struct {
+	mu sync.Mutex
+	*httptest.ResponseRecorder
+}
+
+func (r *syncRecorder) Write(p []byte) (int, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.ResponseRecorder.Write(p)
+}
+
+func (r *syncRecorder) waitFor(t *testing.T, want string) {
+	t.Helper()
+	for deadline := time.Now().Add(2 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		r.mu.Lock()
+		got := r.Body.String()
+		r.mu.Unlock()
+		if strings.Contains(got, want) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("stream never contained %q: %s", want, got)
+		}
+	}
+}
+
+func startTail(t *testing.T, s *server) *syncRecorder {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	rec, done := &syncRecorder{ResponseRecorder: httptest.NewRecorder()}, make(chan struct{})
+	go func() {
+		s.handleTail(rec, httptest.NewRequest(http.MethodGet, "/tail", nil).WithContext(ctx))
+		close(done)
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	rec.waitFor(t, "retry: 5000")
+	time.Sleep(50 * time.Millisecond) // the handler subscribes right after the opening frame
+	return rec
+}
+
+// A burst's first event must not wait for the store: the queue overflows meanwhile.
+func TestTailDeliversEventsWhileStoreIsBusy(t *testing.T) {
+	inner := storetest.SettingsDB(map[string]string{})
+	var busy sync.RWMutex
+	s := &server{sse: newSSEBroker(), db: &storetest.FakeDB{ExecuteFunc: func(q string, p ...any) (*store.Result, error) {
+		busy.RLock()
+		defer busy.RUnlock()
 		return inner.Execute(q, p...)
 	}}}
+	rec := startTail(t, s)
+	busy.Lock()
+	t.Cleanup(busy.Unlock) // runs before startTail's cleanup, so a stuck handler can exit
+	s.sse.broadcast(`{"source": "logs", "service": "svc", "body": "from a@example.com"}`)
+	rec.waitFor(t, `"body": "from ****"`)
+}
 
-	reuse := s.newTailMasker(time.Hour)
-	if got := reuse(ev); !strings.Contains(got, "from ****") {
-		t.Fatalf("event not masked: %s", got)
-	}
-	loaded := queries
-	for i := 0; i < 50; i++ {
-		reuse(ev)
-	}
-	if loaded == 0 || queries != loaded {
-		t.Fatalf("rules reloaded per event: %d queries after the first event, %d after 51", loaded, queries)
-	}
-
-	refresh := s.newTailMasker(0)
-	refresh(ev)
-	settings["masking.output_enabled"] = "0"
-	if got := refresh(ev); got != ev {
-		t.Fatalf("changed setting not picked up after refresh: %s", got)
-	}
+func TestTailPicksUpChangedMaskingRules(t *testing.T) {
+	defer func(d time.Duration) { tailMaskRefresh = d }(tailMaskRefresh)
+	tailMaskRefresh = 10 * time.Millisecond
+	var off atomic.Bool
+	on, disabled := storetest.SettingsDB(map[string]string{}), storetest.SettingsDB(map[string]string{"masking.output_enabled": "0"})
+	s := &server{sse: newSSEBroker(), db: &storetest.FakeDB{ExecuteFunc: func(q string, p ...any) (*store.Result, error) {
+		if off.Load() {
+			return disabled.Execute(q, p...)
+		}
+		return on.Execute(q, p...)
+	}}}
+	const ev = `{"source": "logs", "service": "svc", "body": "from a@example.com"}`
+	rec := startTail(t, s)
+	s.sse.broadcast(ev)
+	rec.waitFor(t, `"body": "from ****"`)
+	off.Store(true)
+	time.Sleep(100 * time.Millisecond)
+	s.sse.broadcast(ev)
+	rec.waitFor(t, `"body": "from a@example.com"`)
 }
 
 func TestTailFiltersOnStoredValuesThenMasks(t *testing.T) {
