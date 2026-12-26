@@ -234,6 +234,7 @@ func parseTailFilter(r *http.Request) (tailFilter, string) {
 // any other field (e.g. a log body containing `"source": "logs"`) or fail to match when a value
 // contained characters that altered the serialized form. We parse the event back to its structured
 // form and compare the exact field values, reproducing Python's behavior.
+// The multi-service and q (include/exclude) filters have no app.py counterpart; see parseTailFilter.
 func sseEventMatches(eventJSON string, f tailFilter) bool {
 	if f.source == "all" && len(f.services) == 0 && len(f.include) == 0 && len(f.exclude) == 0 {
 		return true
