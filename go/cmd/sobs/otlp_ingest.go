@@ -242,6 +242,19 @@ func otlpSeverity(m map[string]any) (string, int) {
 	return text, n
 }
 
+// otlpLogTimestamp picks a log record's time: timeUnixNano, else observedTimeUnixNano (0 means
+// unknown in OTLP), else the ingest time.
+func otlpLogTimestamp(m map[string]any) string {
+	ns := otlpInt(m["timeUnixNano"])
+	if ns <= 0 {
+		ns = otlpInt(m["observedTimeUnixNano"])
+	}
+	if ns <= 0 {
+		ns = time.Now().UnixNano()
+	}
+	return nsToISO(ns)
+}
+
 // ---- per-schema ingest ----------------------------------------------------------------
 
 func (s *server) ingestOTLPLogs(body map[string]any) (int, error) {
@@ -268,7 +281,7 @@ func (s *server) ingestOTLPLogs(body map[string]any) (int, error) {
 				traceID := otlpHexID(m["traceId"], 32)
 				spanID := otlpHexID(m["spanId"], 16)
 				rows = append(rows, map[string]any{
-					"Timestamp": nsToISO(otlpInt(m["timeUnixNano"])), "TraceId": traceID, "SpanId": spanID,
+					"Timestamp": otlpLogTimestamp(m), "TraceId": traceID, "SpanId": spanID,
 					"TraceFlags": 0, "SeverityText": level, "SeverityNumber": sevNum,
 					"ServiceName": service, "Body": bodyStr, "ResourceSchemaUrl": "",
 					"ResourceAttributes": otlpStringifyAttrs(resAttrs), "ScopeSchemaUrl": "",
