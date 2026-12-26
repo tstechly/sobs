@@ -247,7 +247,7 @@
             <div class="d-flex flex-wrap gap-2">
               {% for tag in tag_stats %}
               {% set safe_key = tag.key | replace("'", "''") %}
-              {% set safe_val = tag.value | mask | replace("'", "''") %}
+              {% set safe_val = tag.value | replace("'", "''") %}
               <a href="{{ url_for('view_logs', q=q, level=level, service=service, trace_id=trace_id, trace_ids=trace_ids_csv, sql="has_tag('" + safe_key + "','" + safe_val + "')", from_ts=from_ts, to_ts=to_ts, live=live, sort_by=sort_by, sort_dir=sort_dir, limit=limit, offset=0, stats='1') }}"
                  class="badge bg-info-subtle text-info-emphasis text-decoration-none"
                  title="Filter by {{ tag.key }}={{ tag.value|mask }}">
@@ -260,7 +260,7 @@
         {% endif %}
 
         {% if run_advanced_analysis and advanced_analysis %}
-        <hr class="border-secondary-subtle my-3">
+        <hr class="border-secondary-subtle my-3">{% if total > analysis_row_limit %}<p class="small text-secondary">Based on {{ analysis_row_limit }} of {{ total }} matching rows.</p>{% endif %}
         <div class="row g-3">
           <div class="col-lg-6">
             <h6 class="text-secondary small mb-2"><i class="bi bi-repeat me-1"></i>Top Message Patterns</h6>
@@ -364,7 +364,7 @@
           <div class="d-flex flex-wrap gap-1 mt-1">
             {% for tag in log.tags %}
             {% set safe_tag_key = tag.key | replace("'", "''") %}
-            {% set safe_tag_val = tag.value | mask | replace("'", "''") %}
+            {% set safe_tag_val = tag.value | replace("'", "''") %}
             <a href="{{ url_for('view_logs', q=q, level=level, service=service, trace_id=trace_id, trace_ids=trace_ids_csv, sql="has_tag('" + safe_tag_key + "','" + safe_tag_val + "')", from_ts=from_ts, to_ts=to_ts, live=live, sort_by=sort_by, sort_dir=sort_dir, limit=limit, offset=0, stats='1') }}"
                class="badge {% if tag.is_auto %}bg-info-subtle text-info-emphasis{% else %}bg-success-subtle text-success-emphasis{% endif %} text-decoration-none"
                title="{{ 'Auto-tag' if tag.is_auto else 'Manual tag' }}: {{ tag.key }}={{ tag.value|mask }}">
@@ -635,22 +635,6 @@
         return false;
       }
     }
-    if (activeFilters.services && activeFilters.services.length > 0) {
-      const eventService = String(event.service || "");
-      if (!activeFilters.services.includes(eventService)) {
-        return false;
-      }
-    }
-    if (activeFilters.q) {
-      try {
-        const pat = new RegExp(activeFilters.q, "i");
-        if (!pat.test(String(event.body || ""))) {
-          return false;
-        }
-      } catch (_err) {
-        // Invalid regex in query should not break live updates; skip query filtering.
-      }
-    }
     return true;
   }
 
@@ -834,8 +818,9 @@
       return;
     }
     const params = new URLSearchParams({ source: "logs" });
-    if (activeFilters.service) {
-      params.set("service", activeFilters.service);
+    activeFilters.services.forEach((service) => params.append("service", service));
+    if (activeFilters.q) {
+      params.set("q", activeFilters.q);
     }
     liveSource = new EventSource(`{{ url_for("tail_stream") }}?${params.toString()}`);
     setButton(true);
@@ -852,7 +837,7 @@
     };
 
     liveSource.onerror = () => {
-      setStatus("error", "Live reconnecting");
+      setStatus("error", liveSource.readyState === EventSource.CLOSED ? "Live failed" : "Live reconnecting");
     };
   }
 

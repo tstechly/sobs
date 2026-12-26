@@ -3,6 +3,7 @@
 package main
 
 import (
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -41,23 +42,36 @@ func TestLogsPageMasksOutput(t *testing.T) {
 	}
 
 	page := do("GET", "/logs?stats=1&analyze=1&service=svc-owner@example.com", "")
-	for _, want := range []string{"mask-marker", "owner=****", "Most events come from ****",
+	for _, want := range []string{"mask-marker", "owner=****", `title="Filter by owner=****"`, "Most events come from ****",
 		// The filter still needs the stored name, so it stays in option values.
 		`data-option-value="svc-owner@example.com"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("logs page missing %q", want)
 		}
 	}
-	for _, secret := range []string{"body-user", "tag-user", "family-user"} {
+	for _, secret := range []string{"body-user", "family-user"} {
 		if i := strings.Index(page, secret); i >= 0 {
 			t.Errorf("unmasked %q: …%s…", secret, page[max(0, i-200):min(len(page), i+80)])
 		}
 	}
-	// Service and event names stay raw in attributes, URLs and the filter script, never in visible text.
+	// Service names, event names and tag values stay raw in attributes, URLs and the filter script, never in visible text.
 	visible := regexp.MustCompile(`(?s)<script.*?</script>|<[^>]*>`).ReplaceAllString(page, " ")
-	for _, secret := range []string{"svc-owner", "event-user"} {
+	for _, secret := range []string{"svc-owner", "event-user", "tag-user"} {
 		if i := strings.Index(visible, secret); i >= 0 {
 			t.Errorf("unmasked %q in visible text: …%s…", secret, visible[max(0, i-200):min(len(visible), i+80)])
 		}
+	}
+
+	links := regexp.MustCompile(`href="([^"]*has_tag[^"]*)"`).FindAllStringSubmatch(page, -1)
+	if len(links) != 2 {
+		t.Fatalf("tag links = %d, want the stats badge and the row badge", len(links))
+	}
+	for _, link := range links {
+		if !strings.Contains(do("GET", html.UnescapeString(link[1]), ""), "mask-marker") {
+			t.Errorf("tag link %s does not find its log", link[1])
+		}
+	}
+	if hints := do("GET", "/api/logs/field-hints", ""); strings.Contains(hints, "tag-user") {
+		t.Errorf("unmasked tag value in field hints: %s", hints)
 	}
 }

@@ -37,7 +37,11 @@ func TestSseEventMatches(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := sseEventMatches(c.eventJSON, c.source, c.serviceFilter); got != c.want {
+			f := tailFilter{source: c.source}
+			if c.serviceFilter != "" {
+				f.services = []string{c.serviceFilter}
+			}
+			if got := sseEventMatches(c.eventJSON, f); got != c.want {
 				t.Errorf("sseEventMatches(%q, %q, %q) = %v, want %v", c.eventJSON, c.source, c.serviceFilter, got, c.want)
 			}
 		})

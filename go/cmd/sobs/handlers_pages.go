@@ -2517,13 +2517,13 @@ func (s *server) handleViewLogs(w http.ResponseWriter, r *http.Request) {
 		if queryErr == nil {
 			levelStats, serviceStats = s.computeLogStats(queryWhere, queryParams)
 			if runAdvancedAnalysis {
-				if res, err := s.db.Execute("SELECT SeverityText, ServiceName, Body, LogAttributes FROM otel_logs "+queryWhere, queryParams...); err == nil {
+				if res, err := s.db.Execute("SELECT SeverityText, ServiceName, Body, LogAttributes FROM otel_logs "+queryWhere+" LIMIT ?", append(append([]any{}, queryParams...), logAnalysisRowLimit)...); err == nil {
 					// Mask before analysis: keyword tokens split a secret past the template filter.
 					analysisRows, mask := rowMaps(res), s.requestMaskFunc()
 					for _, row := range analysisRows {
 						row["Body"] = mask(row["Body"])
 					}
-					advancedAnalysis = computeAdvancedLogAnalysis(analysisRows, levelStats, serviceStats)
+					advancedAnalysis = computeAdvancedLogAnalysis(analysisRows, total, levelStats, serviceStats)
 				} else {
 					queryErr = err
 				}
@@ -2641,7 +2641,7 @@ func (s *server) handleViewLogs(w http.ResponseWriter, r *http.Request) {
 		"level": "", "selected_levels": toAnySlice(selectedLevels),
 		"service": "", "selected_services": toAnySlice(selectedServices),
 		"trace_id": traceID, "trace_ids_csv": traceIDsCSV, "trace_ids_count": traceIDsCount,
-		"sql_where": sqlWhere, "from_ts": fromTs, "to_ts": toTs,
+		"sql_where": sqlWhere, "from_ts": fromTs, "to_ts": toTs, "analysis_row_limit": logAnalysisRowLimit,
 		"services": services, "levels": levels, "event_names": eventNames,
 		"event_name": eventName, "selected_event_names": toAnySlice(selectedEventNames),
 		"error_msg": errorMsg, "sort_by": sortBy, "sort_dir": sortDir,

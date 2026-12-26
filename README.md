@@ -690,7 +690,8 @@ curl -N "http://localhost:44317/tail?source=logs&service=myapp"
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `source`  | `all`   | Event source to stream: `logs`, `traces`, or `all` |
-| `service` | _(empty)_ | Optional exact service name filter |
+| `service` | _(empty)_ | Optional exact service name filter; repeat it to match any of several services |
+| `q`       | _(empty)_ | Optional RE2 filter on the event body, with the Logs page syntax (`error && !healthcheck`); an invalid expression returns 400 |
 
 ### Event format
 
@@ -911,7 +912,7 @@ The Logs page includes a collapsible **Query Statistics** panel between filters 
 
 - Statistics are **query scoped** (computed across all rows matching the current query filters), not page scoped.
 - Basic analytics include counts by severity level and top services.
-- Advanced analytics are **manual**: click **Run advanced analysis** to compute message intelligence for the current query.
+- Advanced analytics are **manual**: click **Run advanced analysis** to compute message intelligence for the current query. It reads at most 10,000 matching rows.
 
 Advanced analysis outputs include:
 

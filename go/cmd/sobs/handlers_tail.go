@@ -2,6 +2,8 @@ package main
 
 import (
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -72,11 +74,11 @@ func encodeSSEEvent(fields *jsonenc.Object) string {
 // `retry: 5000`, then streams `data:` frames as events arrive and `: keepalive` every 15s. The
 // parity test reads only the deterministic opening frame (bounded stream read).
 func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
-	source := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source")))
-	if source == "" {
-		source = "all"
+	filter, filterErr := parseTailFilter(r)
+	if filterErr != "" {
+		writeJSON(w, http.StatusBadRequest, jsonenc.NewObject().Set("error", filterErr))
+		return
 	}
-	serviceFilter := strings.TrimSpace(r.URL.Query().Get("service"))
 	h := w.Header()
 	h.Set("Content-Type", "text/event-stream; charset=utf-8")
 	h.Set("Cache-Control", "no-cache")
@@ -97,7 +99,7 @@ func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case ev := <-ch:
-			if !sseEventMatches(ev, source, serviceFilter) {
+			if !sseEventMatches(ev, filter) {
 				continue
 			}
 			if _, err := w.Write([]byte("data: " + maskEvent(ev) + "\n\n")); err != nil {
@@ -135,7 +137,7 @@ func (s *server) newTailMasker(refresh time.Duration) func(string) string {
 }
 
 // maskTailEvent applies output masking to a log event's body and service (the live rows of
-// /logs). It runs after filtering, so the service filter still matches the stored name.
+// /logs). It runs after filtering, so the service and q filters still match the stored values.
 func maskTailEvent(eventJSON string, mask func(any) any) string {
 	v, _ := parseJSONValue([]byte(eventJSON))
 	ev := asObject(v)
@@ -157,6 +159,37 @@ func maskTailEvent(eventJSON string, mask func(any) any) string {
 	return encodeSSEEvent(ev)
 }
 
+// tailFilter selects which events one /tail connection receives. An empty services, include or
+// exclude list does not filter.
+type tailFilter struct {
+	source           string
+	services         []string
+	include, exclude []*regexp.Regexp
+}
+
+// parseTailFilter reads source, service (repeatable) and q. q takes the same expression as the
+// /logs page and matches the body the way chDB's match() does: case-sensitive, `.` spans newlines.
+func parseTailFilter(r *http.Request) (tailFilter, string) {
+	f := tailFilter{
+		source:   strings.ToLower(strings.TrimSpace(r.URL.Query().Get("source"))),
+		services: queryListNonEmpty(r, "service"),
+	}
+	if f.source == "" {
+		f.source = "all"
+	}
+	include, exclude, errMsg := parseRegexFilterExpression(r.URL.Query().Get("q"))
+	if errMsg != "" {
+		return f, errMsg
+	}
+	for _, p := range include {
+		f.include = append(f.include, regexp.MustCompile("(?s)"+p))
+	}
+	for _, p := range exclude {
+		f.exclude = append(f.exclude, regexp.MustCompile("(?s)"+p))
+	}
+	return f, ""
+}
+
 // sseEventMatches mirrors the source/service filtering in app.py's _generate loop
 // (app.py:24492-24495): `event.get("source") != source` / `event.get("service") != service_filter`,
 // i.e. EXACT comparison against the event's dict values — NOT a substring search of the serialized
@@ -164,25 +197,30 @@ func maskTailEvent(eventJSON string, mask func(any) any) string {
 // any other field (e.g. a log body containing `"source": "logs"`) or fail to match when a value
 // contained characters that altered the serialized form. We parse the event back to its structured
 // form and compare the exact field values, reproducing Python's behavior.
-func sseEventMatches(eventJSON, source, serviceFilter string) bool {
-	if source == "all" && serviceFilter == "" {
+func sseEventMatches(eventJSON string, f tailFilter) bool {
+	if f.source == "all" && len(f.services) == 0 && len(f.include) == 0 && len(f.exclude) == 0 {
 		return true
 	}
 	ev := asObject(func() any { v, _ := parseJSONValue([]byte(eventJSON)); return v }())
-	if source != "all" {
+	if f.source != "all" {
 		// event.get("source") != source -> filtered out. A missing/non-string "source" key yields
 		// "" here, which only equals an (impossible) empty source, so it is filtered out — matching
 		// Python where event.get("source") would be None != source.
-		if sseEventField(ev, "source") != source {
+		if sseEventField(ev, "source") != f.source {
 			return false
 		}
 	}
-	if serviceFilter != "" {
-		if sseEventField(ev, "service") != serviceFilter {
+	if len(f.services) > 0 && !slices.Contains(f.services, sseEventField(ev, "service")) {
+		return false
+	}
+	body := sseEventField(ev, "body")
+	matchesBody := func(re *regexp.Regexp) bool { return re.MatchString(body) }
+	for _, re := range f.include {
+		if !matchesBody(re) {
 			return false
 		}
 	}
-	return true
+	return !slices.ContainsFunc(f.exclude, matchesBody)
 }
 
 // sseEventField returns the event field as the string Python would compare against. The /tail
