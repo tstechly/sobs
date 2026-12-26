@@ -259,7 +259,7 @@ func translateLogsSQLWhere(sqlWhere string) string {
 		groups := reHasTag.FindStringSubmatch(m)
 		tagKey := sqlEscapeSingle(groups[1])
 		tagVal := sqlEscapeSingle(groups[2])
-		return "MD5(concat(ServiceName,'|',toString(Timestamp),'|',TraceId,'|',SpanId)) IN (" +
+		return "lower(hex(MD5(concat(ServiceName,'|',toString(Timestamp),'|',TraceId,'|',SpanId)))) IN (" +
 			"SELECT RecordId FROM sobs_record_tags FINAL " +
 			"WHERE TagKey='" + tagKey + "' AND TagValue='" + tagVal + "' " +
 			"AND IsDeleted=0 AND RecordType='log')"

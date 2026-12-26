@@ -3,6 +3,7 @@
 package main
 
 import (
+	"encoding/json"
 	"html"
 	"net/http"
 	"net/http/httptest"
@@ -70,6 +71,14 @@ func TestLogsPageMasksOutput(t *testing.T) {
 		if !strings.Contains(do("GET", html.UnescapeString(link[1]), ""), "mask-marker") {
 			t.Errorf("tag link %s does not find its log", link[1])
 		}
+	}
+	// The SQL that the filter validator returns must select the same log.
+	var valid struct{ Normalized string }
+	if err := json.Unmarshal([]byte(do("POST", "/api/logs/validate-filter", `{"sql":"has_tag('owner','tag-user@example.com')"}`)), &valid); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := s.db.Execute("SELECT Body FROM otel_logs WHERE " + valid.Normalized); err != nil || len(res.Rows) != 1 {
+		t.Errorf("validated tag filter %q: rows=%v err=%v", valid.Normalized, res, err)
 	}
 	if hints := do("GET", "/api/logs/field-hints", ""); strings.Contains(hints, "tag-user") {
 		t.Errorf("unmasked tag value in field hints: %s", hints)
