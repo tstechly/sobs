@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"io"
 	"net/http"
 	"regexp"
@@ -601,11 +602,28 @@ func (s *server) nextChartPosition(dashID string) int {
 	return cInt(m, "m") + 1
 }
 
-// POST /errors/<error_id>/resolve — app.py marks the error resolved; idempotent, so an
-// unknown id still returns {"ok": true}. Registered under the "/errors/" subtree.
+// errorIDPattern is the ErrorId format produced by errorIDExpr/errorIDFor (lowercase hex MD5).
+var errorIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+// POST /errors/<error_id>/resolve — records the error as resolved. Idempotent: always
+// {"ok": true}, and an id that is not a well-formed ErrorId is not written.
+// Registered under the "/errors/" subtree.
 func (s *server) handleErrorSub(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/errors/")
-	if _, ok := strings.CutSuffix(rest, "/resolve"); ok && r.Method == http.MethodPost {
+	if id, ok := strings.CutSuffix(rest, "/resolve"); ok && r.Method == http.MethodPost {
+		if errorIDPattern.MatchString(id) {
+			if err := s.enqueueWrite(func() error {
+				_, e := s.insertRowsNormalized("sobs_error_resolutions", []map[string]any{{"ErrorId": id}})
+				return e
+			}); err != nil {
+				if errors.Is(err, errWriteQueueFull) {
+					writeJSON(w, http.StatusServiceUnavailable, jsonenc.NewObject().Set("error", "write queue is full"))
+				} else {
+					s.dbError(w, err)
+				}
+				return
+			}
+		}
 		writeJSON(w, http.StatusOK, jsonenc.NewObject().Set("ok", true))
 		return
 	}

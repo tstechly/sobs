@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/sobs/sobs/internal/store/storetest"
 )
 
 // cov95_b15_handlers_tail_test.go — batch 15 coverage for cmd/sobs/handlers_tail.go:
@@ -35,7 +37,11 @@ func TestSseEventMatches(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := sseEventMatches(c.eventJSON, c.source, c.serviceFilter); got != c.want {
+			f := tailFilter{source: c.source}
+			if c.serviceFilter != "" {
+				f.services = []string{c.serviceFilter}
+			}
+			if got := sseEventMatches(c.eventJSON, f); got != c.want {
 				t.Errorf("sseEventMatches(%q, %q, %q) = %v, want %v", c.eventJSON, c.source, c.serviceFilter, got, c.want)
 			}
 		})
@@ -45,7 +51,7 @@ func TestSseEventMatches(t *testing.T) {
 // TestHandleTail_OpeningFrame proves the handler writes the deterministic opening SSE frame and
 // the expected headers before blocking on the event/keepalive/cancellation select loop.
 func TestHandleTail_OpeningFrame(t *testing.T) {
-	s := &server{sse: newSSEBroker()}
+	s := &server{sse: newSSEBroker(), db: &storetest.FakeDB{}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	r := httptest.NewRequest(http.MethodGet, "/tail", nil).WithContext(ctx)
@@ -85,7 +91,7 @@ func TestHandleTail_OpeningFrame(t *testing.T) {
 // while /tail is connected, and asserts the matching event reaches the HTTP response body — the
 // select's `case ev := <-ch` branch, including the sseEventMatches filter call.
 func TestHandleTail_BroadcastEventReachesSubscriber(t *testing.T) {
-	s := &server{sse: newSSEBroker()}
+	s := &server{sse: newSSEBroker(), db: &storetest.FakeDB{}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	r := httptest.NewRequest(http.MethodGet, "/tail?source=logs&service=checkout", nil).WithContext(ctx)
@@ -125,7 +131,7 @@ func TestHandleTail_BroadcastEventReachesSubscriber(t *testing.T) {
 // TestHandleTail_DefaultSourceIsAll proves an absent ?source query param defaults to "all" (every
 // event passes the source filter, only the service filter — if any — applies).
 func TestHandleTail_DefaultSourceIsAll(t *testing.T) {
-	s := &server{sse: newSSEBroker()}
+	s := &server{sse: newSSEBroker(), db: &storetest.FakeDB{}}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	r := httptest.NewRequest(http.MethodGet, "/tail", nil).WithContext(ctx)

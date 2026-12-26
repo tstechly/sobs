@@ -6,7 +6,7 @@
   {{ render_multi_select('level', 'Level', levels, [current_level], '120px') }}
 #}
 
-{% macro render_multi_select(filter_name, label, options, selected_values, flex_basis='120px', single_select=false, auto_submit=true, input_name=None) %}
+{% macro render_multi_select(filter_name, label, options, selected_values, flex_basis='120px', single_select=false, auto_submit=true, input_name=None, mask_labels=false) %}
 {% set _input_name = input_name if input_name is not none else filter_name %}
 <div style="flex: 1 1 {{ flex_basis }}; min-width: 0;">
   <label class="form-label small text-secondary">{{ label }}</label>
@@ -20,7 +20,7 @@
       style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
       <span id="label-{{ filter_name }}" class="sobs-multi-select-label">
         {%- if selected_values %}
-          {{- selected_values | join(', ') -}}
+          {%- if mask_labels %}{{- selected_values | join(', ') | mask -}}{% else %}{{- selected_values | join(', ') -}}{% endif -%}
         {%- else %}
           All {{ label | lower }}
         {%- endif -%}
@@ -52,7 +52,7 @@
           data-option-value="{{ opt_value }}"
           aria-pressed="{{ 'true' if opt_value in selected_values else 'false' }}">
           <i class="bi bi-check2 sobs-multi-select-checkmark{% if opt_value in selected_values %} visible{% endif %}" aria-hidden="true"></i>
-          <span class="sobs-multi-select-option-text">{{ opt_label }}</span>
+          <span class="sobs-multi-select-option-text">{% if mask_labels %}{{ opt_label|mask }}{% else %}{{ opt_label }}{% endif %}</span>
         </button>
       </li>
       {% endfor %}

@@ -25,13 +25,13 @@ func TestSSEEventField(t *testing.T) {
 }
 
 func TestSSEEventMatches(t *testing.T) {
-	if !sseEventMatches("", "all", "") {
+	if !sseEventMatches("", tailFilter{source: "all"}) {
 		t.Error(`source="all" + no filter should match anything`)
 	}
-	if sseEventMatches(`{"source":"logs"}`, "errors", "") {
+	if sseEventMatches(`{"source":"logs"}`, tailFilter{source: "errors"}) {
 		t.Error("source mismatch should NOT match")
 	}
-	if !sseEventMatches(`{"source":"errors"}`, "errors", "") {
+	if !sseEventMatches(`{"source":"errors"}`, tailFilter{source: "errors"}) {
 		t.Error("source match should match")
 	}
 }

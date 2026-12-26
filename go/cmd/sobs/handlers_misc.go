@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -353,7 +354,8 @@ func (s *server) handleApiAiFieldHints(w http.ResponseWriter, r *http.Request) {
 }
 
 // GET /api/logs/field-hints — app.py api_logs_field_hints: static catalog + DB-derived
-// attr_keys/tag_keys/tag_values (empty on the fixture).
+// attr_keys/tag_keys/tag_values (empty on the fixture). Tag values that output masking would
+// alter are left out: raw they leak, masked they match nothing.
 func (s *server) handleApiLogsFieldHints(w http.ResponseWriter, r *http.Request) {
 	v, err := parseJSONValue(logsFieldHintsStaticJSON)
 	if err != nil {
@@ -369,11 +371,12 @@ func (s *server) handleApiLogsFieldHints(w http.ResponseWriter, r *http.Request)
 	tagKeys := s.distinctStrings(
 		"SELECT DISTINCT TagKey FROM sobs_record_tags FINAL WHERE RecordType='log' AND IsDeleted=0 ORDER BY TagKey LIMIT 100")
 	obj.Set("tag_keys", tagKeys)
-	tagValues := jsonenc.NewObject()
+	tagValues, mask := jsonenc.NewObject(), s.requestMaskFunc()
 	for _, tk := range tagKeys {
 		key, _ := tk.(string)
-		tagValues.Set(key, s.distinctStrings(
-			"SELECT DISTINCT TagValue FROM sobs_record_tags FINAL WHERE RecordType='log' AND TagKey=? AND IsDeleted=0 ORDER BY TagValue LIMIT 20", key))
+		values := s.distinctStrings(
+			"SELECT DISTINCT TagValue FROM sobs_record_tags FINAL WHERE RecordType='log' AND TagKey=? AND IsDeleted=0 ORDER BY TagValue LIMIT 20", key)
+		tagValues.Set(key, slices.DeleteFunc(values, func(v any) bool { return mask(v) != v }))
 	}
 	obj.Set("tag_values", tagValues)
 	writeJSON(w, http.StatusOK, obj)

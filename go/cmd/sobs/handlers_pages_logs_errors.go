@@ -259,7 +259,7 @@ func translateLogsSQLWhere(sqlWhere string) string {
 		groups := reHasTag.FindStringSubmatch(m)
 		tagKey := sqlEscapeSingle(groups[1])
 		tagVal := sqlEscapeSingle(groups[2])
-		return "MD5(concat(ServiceName,'|',toString(Timestamp),'|',TraceId,'|',SpanId)) IN (" +
+		return "lower(hex(MD5(concat(ServiceName,'|',toString(Timestamp),'|',TraceId,'|',SpanId)))) IN (" +
 			"SELECT RecordId FROM sobs_record_tags FINAL " +
 			"WHERE TagKey='" + tagKey + "' AND TagValue='" + tagVal + "' " +
 			"AND IsDeleted=0 AND RecordType='log')"
@@ -387,10 +387,14 @@ func (c *orderedCounter) mostCommon(n int) []counterEntry {
 	return sorted
 }
 
+// logAnalysisRowLimit caps the rows one advanced analysis loads and masks.
+const logAnalysisRowLimit = 10000
+
 // computeAdvancedLogAnalysis mirrors _compute_advanced_log_analysis. analysisRows are the raw
 // SELECT SeverityText, ServiceName, Body, LogAttributes rows; levelStats/serviceStats are the
-// ordered stats objects.
-func computeAdvancedLogAnalysis(analysisRows []map[string]any, levelStats, serviceStats *jsonenc.Object) *jsonenc.Object {
+// ordered stats objects. total is the number of matching rows, which the stats cover in full while
+// analysisRows stops at logAnalysisRowLimit.
+func computeAdvancedLogAnalysis(analysisRows []map[string]any, total int, levelStats, serviceStats *jsonenc.Object) *jsonenc.Object {
 	var messages []string
 	for _, row := range analysisRows {
 		body := cStr(row, "Body")
@@ -463,10 +467,7 @@ func computeAdvancedLogAnalysis(analysisRows []map[string]any, levelStats, servi
 	}
 
 	hints := []any{}
-	total := len(analysisRows)
-	if total < 1 {
-		total = 1
-	}
+	total = max(total, len(analysisRows))
 	var severe int64
 	severeSet := map[string]bool{"ERROR": true, "FATAL": true, "CRITICAL": true, "ALERT": true, "EMERGENCY": true}
 	for _, level := range levelStats.Keys() {

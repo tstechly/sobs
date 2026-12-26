@@ -197,6 +197,7 @@ var writableTables = map[string]bool{
 	"sobs_agent_runs": true, "sobs_anomaly_rules": true, "sobs_app_releases": true,
 	"sobs_app_settings": true, "sobs_apps": true, "sobs_chart_configs": true,
 	"sobs_cve_dispositions": true, "sobs_cve_findings": true, "sobs_dashboards": true,
+	"sobs_error_resolutions": true,
 	"sobs_github_work_items": true, "sobs_log_attr_keys": true, "sobs_notification_channels": true,
 	"sobs_notification_log": true, "sobs_notification_rules": true, "sobs_raw_window_copy_state": true,
 	"sobs_raw_windows": true, "sobs_record_tags": true, "sobs_release_artifacts": true,

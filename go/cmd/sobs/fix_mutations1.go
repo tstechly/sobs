@@ -56,7 +56,7 @@ func normalizeLogsSQLWhere(sqlWhere string) string {
 		// app.py: tag_key/tag_val = group.replace("''","'").replace("'","''")
 		tagKey := strings.ReplaceAll(strings.ReplaceAll(m[1], "''", "'"), "'", "''")
 		tagVal := strings.ReplaceAll(strings.ReplaceAll(m[2], "''", "'"), "'", "''")
-		return "MD5(concat(ServiceName,'|',toString(Timestamp),'|',TraceId,'|',SpanId)) IN (" +
+		return "lower(hex(MD5(concat(ServiceName,'|',toString(Timestamp),'|',TraceId,'|',SpanId)))) IN (" +
 			"SELECT RecordId FROM sobs_record_tags FINAL " +
 			"WHERE TagKey='" + tagKey + "' AND TagValue='" + tagVal + "' " +
 			"AND IsDeleted=0 AND RecordType='log')"

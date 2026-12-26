@@ -67,7 +67,7 @@
       <input type="hidden" name="trace_ids" value="{{ trace_ids_csv }}">
       {{ render_regex_filter(label='Grep pattern', input_id='regex-filter-input', dropdown_id='regex-ac-dropdown', value=q) }}
       {{ render_multi_select('level', 'Level', levels, selected_levels, '120px') }}
-      {{ render_multi_select('service', 'Service', services, selected_services, '140px') }}
+      {{ render_multi_select('service', 'Service', services, selected_services, '140px', mask_labels=true) }}
       <div style="flex: 1 0 220px">
         <div class="d-flex align-items-center justify-content-between">
           <label class="form-label small text-secondary mb-1">Trace ID</label>
@@ -90,7 +90,7 @@
           autocomplete="off">
       </div>
       {% if event_names %}
-      {{ render_multi_select('event_name', 'Event', event_names, selected_event_names, '130px') }}
+      {{ render_multi_select('event_name', 'Event', event_names, selected_event_names, '130px', mask_labels=true) }}
       {% endif %}
       <div class="filter-date-group">
         <div class="filter-date-fields">
@@ -231,7 +231,7 @@
               {% for svc, cnt in service_stats.items() %}
               <a href="{{ url_for('view_logs', q=q, level=level, service=svc, trace_id=trace_id, trace_ids=trace_ids_csv, sql='', from_ts=from_ts, to_ts=to_ts, live=live, sort_by=sort_by, sort_dir=sort_dir, limit=limit, offset=0, analyze=analyze, stats='1') }}"
                  class="badge bg-secondary text-decoration-none{% if svc in selected_services %} border border-light{% endif %}">
-                {{ svc }}: {{ cnt }}
+                {{ svc|mask }}: {{ cnt }}
               </a>
               {% endfor %}
             </div>
@@ -250,8 +250,8 @@
               {% set safe_val = tag.value | replace("'", "''") %}
               <a href="{{ url_for('view_logs', q=q, level=level, service=service, trace_id=trace_id, trace_ids=trace_ids_csv, sql="has_tag('" + safe_key + "','" + safe_val + "')", from_ts=from_ts, to_ts=to_ts, live=live, sort_by=sort_by, sort_dir=sort_dir, limit=limit, offset=0, stats='1') }}"
                  class="badge bg-info-subtle text-info-emphasis text-decoration-none"
-                 title="Filter by {{ tag.key }}={{ tag.value }}">
-                <i class="bi bi-tag me-1"></i>{{ tag.key }}={{ tag.value }}: {{ tag.count }}
+                 title="Filter by {{ tag.key }}={{ tag.value|mask }}">
+                <i class="bi bi-tag me-1"></i>{{ tag.key }}={{ tag.value|mask }}: {{ tag.count }}
               </a>
               {% endfor %}
             </div>
@@ -260,7 +260,7 @@
         {% endif %}
 
         {% if run_advanced_analysis and advanced_analysis %}
-        <hr class="border-secondary-subtle my-3">
+        <hr class="border-secondary-subtle my-3">{% if total > analysis_row_limit %}<p class="small text-secondary">Based on {{ analysis_row_limit }} of {{ total }} matching rows.</p>{% endif %}
         <div class="row g-3">
           <div class="col-lg-6">
             <h6 class="text-secondary small mb-2"><i class="bi bi-repeat me-1"></i>Top Message Patterns</h6>
@@ -283,7 +283,7 @@
             <div class="d-flex flex-wrap gap-2">
               {% for item in advanced_analysis.error_families %}
               <span class="badge bg-danger-subtle text-danger-emphasis">
-                {{ item.family }}: {{ item.count }}
+                {{ item.family|mask }}: {{ item.count }}
               </span>
               {% endfor %}
             </div>
@@ -311,7 +311,7 @@
             {% if advanced_analysis.hints %}
             <ul class="small mb-0 ps-3">
               {% for hint in advanced_analysis.hints %}
-              <li>{{ hint }}</li>
+              <li>{{ hint|mask }}</li>
               {% endfor %}
             </ul>
             {% else %}
@@ -357,9 +357,9 @@
       <tr>
         <td class="text-secondary small font-monospace sobs-tz-ts" data-utc-ts="{{ log.ts }}" data-label="Timestamp">{{ log.ts[:23] }}</td>
         <td data-label="Level"><span class="badge badge-level-{{ log.level }}">{{ log.level }}</span></td>
-        <td data-label="Service"><span class="badge bg-secondary">{{ log.service or '—' }}</span></td>
+        <td data-label="Service"><span class="badge bg-secondary">{{ (log.service or '—')|mask }}</span></td>
         <td class="log-body" data-label="Message">
-          <span class="log-body-text">{{ log.body }}</span>
+          <span class="log-body-text">{{ log.body|mask }}</span>
           {% if log.tags %}
           <div class="d-flex flex-wrap gap-1 mt-1">
             {% for tag in log.tags %}
@@ -367,8 +367,8 @@
             {% set safe_tag_val = tag.value | replace("'", "''") %}
             <a href="{{ url_for('view_logs', q=q, level=level, service=service, trace_id=trace_id, trace_ids=trace_ids_csv, sql="has_tag('" + safe_tag_key + "','" + safe_tag_val + "')", from_ts=from_ts, to_ts=to_ts, live=live, sort_by=sort_by, sort_dir=sort_dir, limit=limit, offset=0, stats='1') }}"
                class="badge {% if tag.is_auto %}bg-info-subtle text-info-emphasis{% else %}bg-success-subtle text-success-emphasis{% endif %} text-decoration-none"
-               title="{{ 'Auto-tag' if tag.is_auto else 'Manual tag' }}: {{ tag.key }}={{ tag.value }}">
-              <i class="bi bi-tag me-1"></i>{{ tag.key }}={{ tag.value }}
+               title="{{ 'Auto-tag' if tag.is_auto else 'Manual tag' }}: {{ tag.key }}={{ tag.value|mask }}">
+              <i class="bi bi-tag me-1"></i>{{ tag.key }}={{ tag.value|mask }}
             </a>
             {% endfor %}
           </div>
@@ -635,22 +635,6 @@
         return false;
       }
     }
-    if (activeFilters.services && activeFilters.services.length > 0) {
-      const eventService = String(event.service || "");
-      if (!activeFilters.services.includes(eventService)) {
-        return false;
-      }
-    }
-    if (activeFilters.q) {
-      try {
-        const pat = new RegExp(activeFilters.q, "i");
-        if (!pat.test(String(event.body || ""))) {
-          return false;
-        }
-      } catch (_err) {
-        // Invalid regex in query should not break live updates; skip query filtering.
-      }
-    }
     return true;
   }
 
@@ -834,8 +818,9 @@
       return;
     }
     const params = new URLSearchParams({ source: "logs" });
-    if (activeFilters.service) {
-      params.set("service", activeFilters.service);
+    activeFilters.services.forEach((service) => params.append("service", service));
+    if (activeFilters.q) {
+      params.set("q", activeFilters.q);
     }
     liveSource = new EventSource(`{{ url_for("tail_stream") }}?${params.toString()}`);
     setButton(true);
@@ -852,7 +837,7 @@
     };
 
     liveSource.onerror = () => {
-      setStatus("error", "Live reconnecting");
+      setStatus("error", liveSource.readyState === EventSource.CLOSED ? "Live failed" : "Live reconnecting");
     };
   }
 

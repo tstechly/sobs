@@ -690,7 +690,8 @@ curl -N "http://localhost:44317/tail?source=logs&service=myapp"
 | Parameter | Default | Description |
 |-----------|---------|-------------|
 | `source`  | `all`   | Event source to stream: `logs`, `traces`, or `all` |
-| `service` | _(empty)_ | Optional exact service name filter |
+| `service` | _(empty)_ | Optional exact service name filter; repeat it to match any of several services |
+| `q`       | _(empty)_ | Optional RE2 filter on the event body, with the Logs page syntax (`error && !healthcheck`); an invalid expression returns 400 |
 
 ### Event format
 
@@ -705,6 +706,8 @@ Each SSE event is a JSON object on a single `data:` line:
 ```json
 {"source": "traces", "ts": "2024-01-15T10:30:00.000+00:00", "trace_id": "abc123", "span_id": "def456", "name": "GET /api/users", "service": "my-service", "duration_ms": 12.5, "status": "OK"}
 ```
+
+With [output masking](#output-masking-pii--secret-redaction) on, the `body` and `service` of log events are masked. Trace events are not masked. The `service` and `q` filters match the stored values, so they still work on text that is masked in the stream. An open stream picks up masking rule changes within about 5 seconds.
 
 The stream sends a `retry: 5000` directive on connect and a `: keepalive` comment every 15 seconds to keep the connection alive through proxies.
 
@@ -911,7 +914,7 @@ The Logs page includes a collapsible **Query Statistics** panel between filters 
 
 - Statistics are **query scoped** (computed across all rows matching the current query filters), not page scoped.
 - Basic analytics include counts by severity level and top services.
-- Advanced analytics are **manual**: click **Run advanced analysis** to compute message intelligence for the current query.
+- Advanced analytics are **manual**: click **Run advanced analysis** to compute message intelligence for the current query. It reads at most 10,000 matching rows.
 
 Advanced analysis outputs include:
 

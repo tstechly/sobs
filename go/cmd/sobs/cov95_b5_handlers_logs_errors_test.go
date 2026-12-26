@@ -396,7 +396,7 @@ func TestFingerprintLogMessage_Cov95B5(t *testing.T) {
 
 func TestComputeAdvancedLogAnalysis_Cov95B5(t *testing.T) {
 	t.Run("no_messages_returns_empty_shape", func(t *testing.T) {
-		got := computeAdvancedLogAnalysis(nil, jsonenc.NewObject(), jsonenc.NewObject())
+		got := computeAdvancedLogAnalysis(nil, 0, jsonenc.NewObject(), jsonenc.NewObject())
 		tp, _ := got.Get("top_patterns")
 		if arr, ok := tp.([]any); !ok || len(arr) != 0 {
 			t.Fatalf("got %v", tp)
@@ -412,7 +412,7 @@ func TestComputeAdvancedLogAnalysis_Cov95B5(t *testing.T) {
 		}
 		levelStats := jsonenc.NewObject().Set("ERROR", 3).Set("INFO", 1)
 		serviceStats := jsonenc.NewObject().Set("svc-a", 4)
-		got := computeAdvancedLogAnalysis(rows, levelStats, serviceStats)
+		got := computeAdvancedLogAnalysis(rows, len(rows), levelStats, serviceStats)
 
 		tp, _ := got.Get("top_patterns")
 		patterns, _ := tp.([]any)
@@ -451,13 +451,24 @@ func TestComputeAdvancedLogAnalysis_Cov95B5(t *testing.T) {
 		}
 	})
 
+	t.Run("ratios_use_all_matching_rows_not_the_sample", func(t *testing.T) {
+		rows := []map[string]any{{"Body": "sampled row", "LogAttributes": map[string]any{}}}
+		levelStats := jsonenc.NewObject().Set("ERROR", 30).Set("INFO", 70)
+		got := computeAdvancedLogAnalysis(rows, 100, levelStats, jsonenc.NewObject())
+		hintsV, _ := got.Get("hints")
+		hints, _ := hintsV.([]any)
+		if len(hints) != 1 || !strings.Contains(hints[0].(string), "(30%)") {
+			t.Fatalf("expected a 30%% severe-log ratio, got %v", hints)
+		}
+	})
+
 	t.Run("timeout_keyword_hint", func(t *testing.T) {
 		rows := []map[string]any{
 			{"Body": "operation timeout after retry", "LogAttributes": map[string]any{}},
 			{"Body": "operation timed out again", "LogAttributes": map[string]any{}},
 			{"Body": "another timeout seen here", "LogAttributes": map[string]any{}},
 		}
-		got := computeAdvancedLogAnalysis(rows, jsonenc.NewObject(), jsonenc.NewObject())
+		got := computeAdvancedLogAnalysis(rows, len(rows), jsonenc.NewObject(), jsonenc.NewObject())
 		hintsV, _ := got.Get("hints")
 		hints, _ := hintsV.([]any)
 		joined := ""
@@ -473,7 +484,7 @@ func TestComputeAdvancedLogAnalysis_Cov95B5(t *testing.T) {
 		rows := []map[string]any{
 			{"Body": "TimeoutError and TimeoutError again", "LogAttributes": map[string]any{}},
 		}
-		got := computeAdvancedLogAnalysis(rows, jsonenc.NewObject(), jsonenc.NewObject())
+		got := computeAdvancedLogAnalysis(rows, len(rows), jsonenc.NewObject(), jsonenc.NewObject())
 		ef, _ := got.Get("error_families")
 		families, _ := ef.([]any)
 		if len(families) != 1 {

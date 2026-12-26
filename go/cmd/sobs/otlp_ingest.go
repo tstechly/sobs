@@ -227,6 +227,34 @@ func traceStatusCode(status string) string {
 	}
 }
 
+// otlpSeverity resolves a log record's level and number. A severityNumber in the OTel range 1-24 is
+// kept as given and names the level when severityText is empty; otherwise both derive from the text.
+func otlpSeverity(m map[string]any) (string, int) {
+	text := strings.ToUpper(toStr(m["severityText"]))
+	n := int(otlpInt(m["severityNumber"]))
+	if n < 1 || n > 24 {
+		text = orDefault(text, "INFO")
+		return text, severityNumber(text)
+	}
+	if text == "" {
+		text = [...]string{"TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"}[(n-1)/4]
+	}
+	return text, n
+}
+
+// otlpLogTimestamp picks a log record's time: timeUnixNano, else observedTimeUnixNano (0 means
+// unknown in OTLP), else the ingest time.
+func otlpLogTimestamp(m map[string]any) string {
+	ns := otlpInt(m["timeUnixNano"])
+	if ns <= 0 {
+		ns = otlpInt(m["observedTimeUnixNano"])
+	}
+	if ns <= 0 {
+		ns = time.Now().UnixNano()
+	}
+	return nsToISO(ns)
+}
+
 // ---- per-schema ingest ----------------------------------------------------------------
 
 func (s *server) ingestOTLPLogs(body map[string]any) (int, error) {
@@ -240,11 +268,12 @@ func (s *server) ingestOTLPLogs(body map[string]any) (int, error) {
 		for _, sc := range scopes {
 			so, _ := sc.(map[string]any)
 			scopeAttrs := otlpScopeAttrs(so)
+			scope, _ := so["scope"].(map[string]any)
 			recs, _ := so["logRecords"].([]any)
 			for _, rec := range recs {
 				m, _ := rec.(map[string]any)
 				recAttrs := otlpKVList(asList(m["attributes"]))
-				level := strings.ToUpper(orDefault(toStr(m["severityText"]), "INFO"))
+				level, sevNum := otlpSeverity(m)
 				bodyVal := otlpAnyValue(m["body"])
 				bodyStr, ok := bodyVal.(string)
 				if !ok {
@@ -253,11 +282,11 @@ func (s *server) ingestOTLPLogs(body map[string]any) (int, error) {
 				traceID := otlpHexID(m["traceId"], 32)
 				spanID := otlpHexID(m["spanId"], 16)
 				rows = append(rows, map[string]any{
-					"Timestamp": nsToISO(otlpInt(m["timeUnixNano"])), "TraceId": traceID, "SpanId": spanID,
-					"TraceFlags": 0, "SeverityText": level, "SeverityNumber": severityNumber(level),
+					"Timestamp": otlpLogTimestamp(m), "TraceId": traceID, "SpanId": spanID,
+					"TraceFlags": otlpInt(m["flags"]) & 0xff, "SeverityText": level, "SeverityNumber": sevNum,
 					"ServiceName": service, "Body": bodyStr, "ResourceSchemaUrl": "",
 					"ResourceAttributes": otlpStringifyAttrs(resAttrs), "ScopeSchemaUrl": "",
-					"ScopeName": "", "ScopeVersion": "", "ScopeAttributes": otlpStringifyAttrs(scopeAttrs),
+					"ScopeName": toStr(scope["name"]), "ScopeVersion": toStr(scope["version"]), "ScopeAttributes": otlpStringifyAttrs(scopeAttrs),
 					"LogAttributes": otlpStringifyAttrs(mergeAttrs(resAttrs, scopeAttrs, recAttrs)),
 					"EventName":     toStr(recAttrs["event.name"]),
 				})
