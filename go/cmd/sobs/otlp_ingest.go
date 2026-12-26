@@ -268,6 +268,7 @@ func (s *server) ingestOTLPLogs(body map[string]any) (int, error) {
 		for _, sc := range scopes {
 			so, _ := sc.(map[string]any)
 			scopeAttrs := otlpScopeAttrs(so)
+			scope, _ := so["scope"].(map[string]any)
 			recs, _ := so["logRecords"].([]any)
 			for _, rec := range recs {
 				m, _ := rec.(map[string]any)
@@ -282,10 +283,10 @@ func (s *server) ingestOTLPLogs(body map[string]any) (int, error) {
 				spanID := otlpHexID(m["spanId"], 16)
 				rows = append(rows, map[string]any{
 					"Timestamp": otlpLogTimestamp(m), "TraceId": traceID, "SpanId": spanID,
-					"TraceFlags": 0, "SeverityText": level, "SeverityNumber": sevNum,
+					"TraceFlags": otlpInt(m["flags"]) & 0xff, "SeverityText": level, "SeverityNumber": sevNum,
 					"ServiceName": service, "Body": bodyStr, "ResourceSchemaUrl": "",
 					"ResourceAttributes": otlpStringifyAttrs(resAttrs), "ScopeSchemaUrl": "",
-					"ScopeName": "", "ScopeVersion": "", "ScopeAttributes": otlpStringifyAttrs(scopeAttrs),
+					"ScopeName": toStr(scope["name"]), "ScopeVersion": toStr(scope["version"]), "ScopeAttributes": otlpStringifyAttrs(scopeAttrs),
 					"LogAttributes": otlpStringifyAttrs(mergeAttrs(resAttrs, scopeAttrs, recAttrs)),
 					"EventName":     toStr(recAttrs["event.name"]),
 				})
