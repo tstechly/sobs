@@ -67,7 +67,7 @@
       <input type="hidden" name="trace_ids" value="{{ trace_ids_csv }}">
       {{ render_regex_filter(label='Grep pattern', input_id='regex-filter-input', dropdown_id='regex-ac-dropdown', value=q) }}
       {{ render_multi_select('level', 'Level', levels, selected_levels, '120px') }}
-      {{ render_multi_select('service', 'Service', services, selected_services, '140px') }}
+      {{ render_multi_select('service', 'Service', services, selected_services, '140px', mask_labels=true) }}
       <div style="flex: 1 0 220px">
         <div class="d-flex align-items-center justify-content-between">
           <label class="form-label small text-secondary mb-1">Trace ID</label>
@@ -90,7 +90,7 @@
           autocomplete="off">
       </div>
       {% if event_names %}
-      {{ render_multi_select('event_name', 'Event', event_names, selected_event_names, '130px') }}
+      {{ render_multi_select('event_name', 'Event', event_names, selected_event_names, '130px', mask_labels=true) }}
       {% endif %}
       <div class="filter-date-group">
         <div class="filter-date-fields">
@@ -231,7 +231,7 @@
               {% for svc, cnt in service_stats.items() %}
               <a href="{{ url_for('view_logs', q=q, level=level, service=svc, trace_id=trace_id, trace_ids=trace_ids_csv, sql='', from_ts=from_ts, to_ts=to_ts, live=live, sort_by=sort_by, sort_dir=sort_dir, limit=limit, offset=0, analyze=analyze, stats='1') }}"
                  class="badge bg-secondary text-decoration-none{% if svc in selected_services %} border border-light{% endif %}">
-                {{ svc }}: {{ cnt }}
+                {{ svc|mask }}: {{ cnt }}
               </a>
               {% endfor %}
             </div>
@@ -283,7 +283,7 @@
             <div class="d-flex flex-wrap gap-2">
               {% for item in advanced_analysis.error_families %}
               <span class="badge bg-danger-subtle text-danger-emphasis">
-                {{ item.family }}: {{ item.count }}
+                {{ item.family|mask }}: {{ item.count }}
               </span>
               {% endfor %}
             </div>
@@ -311,7 +311,7 @@
             {% if advanced_analysis.hints %}
             <ul class="small mb-0 ps-3">
               {% for hint in advanced_analysis.hints %}
-              <li>{{ hint }}</li>
+              <li>{{ hint|mask }}</li>
               {% endfor %}
             </ul>
             {% else %}

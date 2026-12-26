@@ -89,6 +89,7 @@ func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
 	}
 	ch := s.sse.subscribe()
 	defer s.sse.unsubscribe(ch)
+	maskEvent := s.newTailMasker(tailMaskRefresh)
 	ticker := time.NewTicker(15 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -99,7 +100,7 @@ func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
 			if !sseEventMatches(ev, source, serviceFilter) {
 				continue
 			}
-			if _, err := w.Write([]byte("data: " + s.maskTailEvent(ev) + "\n\n")); err != nil {
+			if _, err := w.Write([]byte("data: " + maskEvent(ev) + "\n\n")); err != nil {
 				return
 			}
 			if flusher != nil {
@@ -116,15 +117,32 @@ func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// tailMaskRefresh bounds how long a /tail connection keeps using masking rules after they change.
+const tailMaskRefresh = 5 * time.Second
+
+// newTailMasker returns one connection's event masker. The rules are reused between events and
+// reloaded once they are older than refresh: loading them per event reads settings from the store
+// each time, too slow to drain the subscriber queue during a burst. Not safe for concurrent use.
+func (s *server) newTailMasker(refresh time.Duration) func(string) string {
+	var mask func(any) any
+	var loadedAt time.Time
+	return func(eventJSON string) string {
+		if mask == nil || time.Since(loadedAt) >= refresh {
+			mask, loadedAt = s.requestMaskFunc(), time.Now()
+		}
+		return maskTailEvent(eventJSON, mask)
+	}
+}
+
 // maskTailEvent applies output masking to a log event's body and service (the live rows of
 // /logs). It runs after filtering, so the service filter still matches the stored name.
-func (s *server) maskTailEvent(eventJSON string) string {
+func maskTailEvent(eventJSON string, mask func(any) any) string {
 	v, _ := parseJSONValue([]byte(eventJSON))
 	ev := asObject(v)
 	if sseEventField(ev, "source") != "logs" {
 		return eventJSON
 	}
-	mask, changed := s.requestMaskFunc(), false
+	changed := false
 	for _, key := range []string{"body", "service"} {
 		if raw := sseEventField(ev, key); raw != "" {
 			if masked := mask(raw); masked != raw {

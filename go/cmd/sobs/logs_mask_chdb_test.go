@@ -5,6 +5,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -27,7 +28,7 @@ func TestLogsPageMasksOutput(t *testing.T) {
 	}
 
 	do("POST", "/v1/logs", `{"resourceLogs":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"svc-owner@example.com"}}]},`+
-		`"scopeLogs":[{"logRecords":[{"body":{"stringValue":"mask-marker from body-user@example.com"}}]}]}]}`)
+		`"scopeLogs":[{"logRecords":[{"attributes":[{"key":"exception.type","value":{"stringValue":"family-user@example.com"}},{"key":"event.name","value":{"stringValue":"event-user@example.com"}}],"body":{"stringValue":"mask-marker from body-user@example.com"}}]}]}]}`)
 	res, err := s.db.Execute("SELECT toString(Timestamp) AS Timestamp, ServiceName, TraceId, SpanId FROM otel_logs")
 	if err != nil || len(res.Rows) != 1 {
 		t.Fatalf("seed: rows=%v err=%v", res, err)
@@ -39,15 +40,24 @@ func TestLogsPageMasksOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	page := do("GET", "/logs?stats=1&analyze=1", "")
-	for _, want := range []string{"mask-marker", "owner=****"} {
+	page := do("GET", "/logs?stats=1&analyze=1&service=svc-owner@example.com", "")
+	for _, want := range []string{"mask-marker", "owner=****", "Most events come from ****",
+		// The filter still needs the stored name, so it stays in option values.
+		`data-option-value="svc-owner@example.com"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("logs page missing %q", want)
 		}
 	}
-	for _, secret := range []string{"body-user", "tag-user", `bg-secondary">svc-owner`} {
+	for _, secret := range []string{"body-user", "tag-user", "family-user"} {
 		if i := strings.Index(page, secret); i >= 0 {
 			t.Errorf("unmasked %q: …%s…", secret, page[max(0, i-200):min(len(page), i+80)])
+		}
+	}
+	// Service and event names stay raw in attributes, URLs and the filter script, never in visible text.
+	visible := regexp.MustCompile(`(?s)<script.*?</script>|<[^>]*>`).ReplaceAllString(page, " ")
+	for _, secret := range []string{"svc-owner", "event-user"} {
+		if i := strings.Index(visible, secret); i >= 0 {
+			t.Errorf("unmasked %q in visible text: …%s…", secret, visible[max(0, i-200):min(len(visible), i+80)])
 		}
 	}
 }
