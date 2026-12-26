@@ -227,6 +227,21 @@ func traceStatusCode(status string) string {
 	}
 }
 
+// otlpSeverity resolves a log record's level and number. A severityNumber in the OTel range 1-24 is
+// kept as given and names the level when severityText is empty; otherwise both derive from the text.
+func otlpSeverity(m map[string]any) (string, int) {
+	text := strings.ToUpper(toStr(m["severityText"]))
+	n := int(otlpInt(m["severityNumber"]))
+	if n < 1 || n > 24 {
+		text = orDefault(text, "INFO")
+		return text, severityNumber(text)
+	}
+	if text == "" {
+		text = [...]string{"TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"}[(n-1)/4]
+	}
+	return text, n
+}
+
 // ---- per-schema ingest ----------------------------------------------------------------
 
 func (s *server) ingestOTLPLogs(body map[string]any) (int, error) {
@@ -244,7 +259,7 @@ func (s *server) ingestOTLPLogs(body map[string]any) (int, error) {
 			for _, rec := range recs {
 				m, _ := rec.(map[string]any)
 				recAttrs := otlpKVList(asList(m["attributes"]))
-				level := strings.ToUpper(orDefault(toStr(m["severityText"]), "INFO"))
+				level, sevNum := otlpSeverity(m)
 				bodyVal := otlpAnyValue(m["body"])
 				bodyStr, ok := bodyVal.(string)
 				if !ok {
@@ -254,7 +269,7 @@ func (s *server) ingestOTLPLogs(body map[string]any) (int, error) {
 				spanID := otlpHexID(m["spanId"], 16)
 				rows = append(rows, map[string]any{
 					"Timestamp": nsToISO(otlpInt(m["timeUnixNano"])), "TraceId": traceID, "SpanId": spanID,
-					"TraceFlags": 0, "SeverityText": level, "SeverityNumber": severityNumber(level),
+					"TraceFlags": 0, "SeverityText": level, "SeverityNumber": sevNum,
 					"ServiceName": service, "Body": bodyStr, "ResourceSchemaUrl": "",
 					"ResourceAttributes": otlpStringifyAttrs(resAttrs), "ScopeSchemaUrl": "",
 					"ScopeName": "", "ScopeVersion": "", "ScopeAttributes": otlpStringifyAttrs(scopeAttrs),
