@@ -3,9 +3,11 @@ package main
 import (
 	"net/http"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sobs/sobs/internal/jsonenc"
@@ -101,10 +103,11 @@ func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
 		case <-r.Context().Done():
 			return
 		case ev := <-ch:
-			if !sseEventMatches(ev, filter) {
+			frames := tailFrames(drainQueued(ev, ch), filter, mask)
+			if frames == "" {
 				continue
 			}
-			if _, err := w.Write([]byte("data: " + maskTailEvent(ev, mask) + "\n\n")); err != nil {
+			if _, err := w.Write([]byte(frames)); err != nil {
 				return
 			}
 			if flusher != nil {
@@ -121,6 +124,42 @@ func (s *server) handleTail(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// drainQueued returns first plus every event already waiting in ch, at most one queue's worth.
+func drainQueued(first string, ch <-chan string) []string {
+	events := []string{first}
+	for len(events) <= cap(ch) {
+		select {
+		case ev := <-ch:
+			events = append(events, ev)
+		default:
+			return events
+		}
+	}
+	return events
+}
+
+// tailFrames filters and masks events and returns their SSE frames in order. Masking runs a dozen
+// backtracking regexes per field, far slower than ingest broadcasts, so one event at a time would
+// let the subscriber queue overflow during a burst; the work is spread over the CPUs instead.
+func tailFrames(events []string, filter tailFilter, mask func(any) any) string {
+	frames := make([]string, len(events))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(len(events), runtime.GOMAXPROCS(0)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := int(next.Add(1)) - 1; i < len(events); i = int(next.Add(1)) - 1 {
+				if sseEventMatches(events[i], filter) {
+					frames[i] = "data: " + maskTailEvent(events[i], mask) + "\n\n"
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	return strings.Join(frames, "")
 }
 
 // tailMaskRefresh bounds how long a /tail connection keeps using masking rules after they change.

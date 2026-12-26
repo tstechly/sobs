@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -82,6 +83,72 @@ func TestTailDeliversEventsWhileStoreIsBusy(t *testing.T) {
 	t.Cleanup(busy.Unlock) // runs before startTail's cleanup, so a stuck handler can exit
 	s.sse.broadcast(`{"source": "logs", "service": "svc", "body": "from a@example.com"}`)
 	rec.waitFor(t, `"body": "from ****"`)
+}
+
+// gatedWriter announces each event write and holds it until the test releases it.
+type gatedWriter struct {
+	*syncRecorder
+	entered, release chan struct{}
+}
+
+func (g *gatedWriter) Write(p []byte) (int, error) {
+	if strings.HasPrefix(string(p), "data: ") {
+		g.entered <- struct{}{}
+		<-g.release
+	}
+	return g.syncRecorder.Write(p)
+}
+
+// Each write must take everything queued, so a full queue has room again for the rest of a burst.
+func TestTailBurstLargerThanQueueArrivesMaskedInOrder(t *testing.T) {
+	const queue = 50
+	defer func(n int) { sseQueueMaxsize = n }(sseQueueMaxsize)
+	sseQueueMaxsize = queue
+	s := &server{sse: newSSEBroker(), db: &storetest.FakeDB{}}
+	w := &gatedWriter{&syncRecorder{ResponseRecorder: httptest.NewRecorder()}, make(chan struct{}), make(chan struct{})}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		s.handleTail(w, httptest.NewRequest(http.MethodGet, "/tail", nil).WithContext(ctx))
+		close(done)
+	}()
+	w.waitFor(t, "retry: 5000")
+	time.Sleep(50 * time.Millisecond) // the handler subscribes right after the opening frame
+
+	var want strings.Builder
+	want.WriteString("retry: 5000\n\n")
+	sent := 0
+	send := func(n int) {
+		for range n {
+			s.sse.broadcast(fmt.Sprintf(`{"source": "logs", "service": "svc", "body": "%d a@example.com"}`, sent))
+			fmt.Fprintf(&want, "data: {\"source\": \"logs\", \"service\": \"svc\", \"body\": \"%d ****\"}\n\n", sent)
+			sent++
+		}
+	}
+	send(1)
+	<-w.entered // the first event is being written
+	send(queue) // fills the queue
+	w.release <- struct{}{}
+	<-w.entered // the queued events are being written
+	send(queue) // fits only if that write emptied the queue
+	close(w.release)
+	go func() {
+		for range w.entered {
+		}
+	}()
+	deadline := time.Now().Add(2 * time.Second)
+	for got := ""; got != want.String(); time.Sleep(5 * time.Millisecond) {
+		w.mu.Lock()
+		got = w.Body.String()
+		w.mu.Unlock()
+		if time.Now().After(deadline) {
+			t.Errorf("got %d of %d events, or out of order: %s", strings.Count(got, "data: "), sent, got)
+			break
+		}
+	}
+	cancel()
+	<-done
+	close(w.entered)
 }
 
 func TestTailPicksUpChangedMaskingRules(t *testing.T) {
