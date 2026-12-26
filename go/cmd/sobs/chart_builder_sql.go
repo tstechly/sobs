@@ -176,11 +176,11 @@ func compileBuilderSQL(templateID string, data *jsonenc.Object) (string, string)
 			return countPerMinuteSeries("toStartOfMinute(TimestampTime)", "otel_logs",
 				strings.Join(whereParts, " AND\n    "), scoredTail)
 		case "otel_traces":
-			whereParts := []string{"TimestampTime >= now() - INTERVAL " + wh + " HOUR"}
+			whereParts := []string{"Timestamp >= now() - INTERVAL " + wh + " HOUR"}
 			if service != "" {
 				whereParts = append(whereParts, "ServiceName = "+sqlLiteral(service))
 			}
-			return countPerMinuteSeries("toStartOfMinute(TimestampTime)", "otel_traces",
+			return countPerMinuteSeries("toStartOfMinute(Timestamp)", "otel_traces",
 				strings.Join(whereParts, " AND\n    "), scoredTail)
 		}
 		// sobs_error_resolutions
